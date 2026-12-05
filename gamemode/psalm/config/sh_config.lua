@@ -134,7 +134,7 @@ PSALM_CONFIG_USERGROUP_STRICT = PSALM_CONFIG_USERGROUP_STRICT or false
 -- ---------------------------------------------------------------------------
 -- Networking
 -- ---------------------------------------------------------------------------
--- Per-player per-message cooldown applied by `Psalm.net`'s server-side dispatcher unless the receiver registered with `bNoDelay = true`.
+-- Per-player per-message cooldown applied by `Psalm.Net`'s server-side dispatcher unless the receiver registered with `bNoDelay = true`.
 PSALM_CONFIG_NET_COOLDOWN = 0.1
 
 -- Ceiling on how many messages one client may have the server dispatch in a second, across every message name and including handlers registered with `bNoDelay`. The per-name cooldown alone lets a client cycle through every registered name, so a flood that stays under each cooldown still reached handlers by the hundred. Anything past this is dropped and reported through `OnNetFloodDetected`. Zero or less turns the budget off.

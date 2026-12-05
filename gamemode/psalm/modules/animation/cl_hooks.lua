@@ -7,7 +7,7 @@ local function RequestRefresh()
     end
 
     timer.Create("psalm.animation.RequestRefresh", REFRESH_DELAY, 1, function()
-        Psalm.net:Start("animation.refreshAll")
+        Psalm.Net:Start("animation.refreshAll")
     end)
 end
 
