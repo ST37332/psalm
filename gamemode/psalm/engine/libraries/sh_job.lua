@@ -539,6 +539,105 @@ function Jobs:GetJobByWhitelistId(whitelistId)
 end
 
 -- ---------------------------------------------------------------------------
+-- Registry-style accessors (parity with marauth.util:DefineRegistry)
+-- ---------------------------------------------------------------------------
+
+--- Returns a faction by numeric 1-based index, or nil when out of range.
+-- @realm shared
+-- @param index Number index.
+-- @treturn table|nil
+function Jobs:GetFactionByIndex(index)
+	if not isnumber(index) then return nil end
+	return Jobs.factionIndices[index]
+end
+
+--- Returns a category by numeric 1-based index, or nil when out of range.
+-- @realm shared
+-- @param index Number index.
+-- @treturn table|nil
+function Jobs:GetCategoryByIndex(index)
+	if not isnumber(index) then return nil end
+	return Jobs.categoryIndices[index]
+end
+
+--- Returns a job by numeric 1-based index, or nil when out of range.
+-- @realm shared
+-- @param index Number index.
+-- @treturn table|nil
+function Jobs:GetJobByIndex(index)
+	if not isnumber(index) then return nil end
+	return Jobs.indices[index]
+end
+
+--- Alias for @{Jobs:GetJobByIndex}; jobs are the primary entity type
+-- (their index is the `TEAM_*` id, so `GetByIndex` is the common call).
+-- @realm shared
+-- @param index Number index.
+-- @treturn table|nil
+function Jobs:GetByIndex(index)
+	return self:GetJobByIndex(index)
+end
+
+--- Returns true when a faction is registered under the given slug / display name.
+-- @realm shared
+-- @param id String id or display name.
+-- @treturn bool
+function Jobs:FactionExists(id)
+	return self:ResolveFaction(id) ~= nil
+end
+
+--- Returns true when a category is registered under the given slug / display name.
+-- @realm shared
+-- @param id String id or display name.
+-- @treturn bool
+function Jobs:CategoryExists(id)
+	return self:ResolveCategory(id) ~= nil
+end
+
+--- Returns true when a job is registered under the given slug / display name.
+-- @realm shared
+-- @param id String id or display name.
+-- @treturn bool
+function Jobs:JobExists(id)
+	return self:ResolveJob(id) ~= nil
+end
+
+--- Returns the index-ordered array of all registered factions.
+-- @realm shared
+-- @treturn table
+function Jobs:GetAllFactions()
+	return Jobs.factionIndices
+end
+
+--- Returns the index-ordered array of all registered categories.
+-- @realm shared
+-- @treturn table
+function Jobs:GetAllCategories()
+	return Jobs.categoryIndices
+end
+
+--- Returns the index-ordered array of all registered jobs.
+-- @realm shared
+-- @treturn table
+function Jobs:GetAllJobs()
+	return Jobs.indices
+end
+
+--- Resolves max player count for a job. Accepts a job table, index, slug, or name.
+-- A function-valued `max` is called with the job; returns 0 when unavailable.
+-- @realm shared
+-- @param jobOrID Table|number|string
+-- @treturn number
+function Jobs:GetJobMaxPlayerCount(jobOrID)
+	local job = istable(jobOrID) and jobOrID or self:ResolveJob(jobOrID)
+	if not istable(job) then return 0 end
+
+	local maxVal = job.max
+	if isfunction(maxVal) then maxVal = maxVal(job) end
+	return math.max(0, tonumber(maxVal) or 0)
+end
+
+-- ---------------------------------------------------------------------------
 -- Player tracking
 -- ---------------------------------------------------------------------------
 
@@ -763,9 +862,13 @@ end
 -- @treturn bool
 function Jobs:DoesJobHaveQueue(jobID)
 	local job = self:ResolveJob(jobID)
-	if not job or not job.max then return false end
+	if not job then return false end
 	if Jobs.jobsWithQueues[job.index] == true then return true end
-	return #team.GetPlayers(job.index) >= job.max
+
+	local maxVal = self:GetJobMaxPlayerCount(job)
+	if maxVal <= 0 then return false end
+
+	return #team.GetPlayers(job.index) >= maxVal
 end
 
 -- ---------------------------------------------------------------------------

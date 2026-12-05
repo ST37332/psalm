@@ -1,7 +1,7 @@
 -- Discovers addon folders under `gamemode/addons/`, loads each module's
--- `sh_auto.lua` metadata entry point, then auto-loads three convention
+-- `sh_core.lua` metadata entry point, then auto-loads three convention
 -- subfolders in order: `libraries/`, `gui/`, `config/`.
--- Each module's `sh_auto.lua` receives a fresh `ADDON` global; it may also
+-- Each module's `sh_core.lua` receives a fresh `ADDON` global; it may also
 -- call `Psalm.Loader:Include` / `Psalm.Loader:Directory` (or the shorthand
 -- `ADDON:Include` / `ADDON:Directory`) to pull in extra files that live
 -- outside the conventional subfolders.
@@ -143,8 +143,8 @@ function addon:NewMeta(folder)
 end
 
 --- Loads a single addon by folder name.
--- Loads `sh_auto.lua` first (which populates the `ADDON` global), then walks
--- `libraries/`, `gui/`, `config/` in that order. Errors inside `sh_auto.lua`
+-- Loads `sh_core.lua` first (which populates the `ADDON` global), then walks
+-- `libraries/`, `gui/`, `config/` in that order. Errors inside `sh_core.lua`
 -- are caught and logged; the addon is skipped but the loop continues.
 -- @realm shared
 -- @string folder Folder name under `addons/`.
@@ -160,18 +160,18 @@ function addon:Load(folder)
 	local meta = self:NewMeta(folder)
 	meta.startedAt = SysTime()
 
-	-- Step 1: sh_auto.lua
-	local shAuto = self.root .. folder .. "/sh_auto.lua"
+	-- Step 1: sh_core.lua
+	local shAuto = self.root .. folder .. "/sh_core.lua"
 
 	if not existsInGamemode(shAuto) then
-		logSkip("  " .. folder .. ": no sh_auto.lua (using defaults)")
+		logSkip("  " .. folder .. ": no sh_core.lua (using defaults)")
 	else
-		logStep("  [1/4] sh_auto.lua")
+		logStep("  [1/4] sh_core.lua")
 		_G.ADDON = meta
 
 		local ok, err = pcall(Psalm.Loader.Include, Psalm.Loader, shAuto)
 
-		-- Adopt a replacement table if sh_auto swapped the global.
+		-- Adopt a replacement table if sh_core swapped the global.
 		if _G.ADDON ~= nil and _G.ADDON ~= meta then
 			local adopted = _G.ADDON
 			adopted.id          = folder
@@ -184,7 +184,7 @@ function addon:Load(folder)
 		_G.ADDON = nil
 
 		if not ok then
-			logErr("  " .. folder .. ": sh_auto.lua errored — " .. tostring(err))
+			logErr("  " .. folder .. ": sh_core.lua errored — " .. tostring(err))
 			return nil
 		end
 

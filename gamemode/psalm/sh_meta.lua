@@ -97,5 +97,3 @@ end
 function abstract_class(name)
 	return class(name, true)
 end
-
-Psalm.Loader:Directory('engine/meta')

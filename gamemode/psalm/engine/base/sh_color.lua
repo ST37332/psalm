@@ -2,6 +2,21 @@ Psalm.Color = Psalm.Color or {}
 
 local color = Psalm.Color
 
+color.white          = Color(255, 255, 255)
+color.black          = Color(0,   0,   0)
+color.red            = Color(255, 0,   0)
+color.green          = Color(0,   255, 0)
+color.blue           = Color(0,   0,   255)
+color.yellow         = Color(255, 255, 0)
+color.orange         = Color(255, 165, 0)
+color.purple         = Color(128, 0,   128)
+color.pink           = Color(255, 192, 203)
+color.gray           = Color(128, 128, 128)
+color.grey           = Color(128, 128, 128)
+color.lightblue      = Color(173, 216, 230)
+color.lightgreen     = Color(144, 238, 144)
+color.offwhite       = Color(240, 240, 240)
+
 color.aliceblue      = Color(240, 248, 255)
 color.antiquewhite   = Color(250, 235, 215)
 color.aqua           = Color(  0, 255, 255)

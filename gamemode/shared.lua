@@ -1,4 +1,5 @@
 GM.Name = 'Psalm'
+GM.ThemeColor = Color( 225, 225, 225 )
 
 Psalm.Meta = Psalm.Meta or {}
 Psalm.Gui = Psalm.Gui or {}

@@ -59,6 +59,8 @@ Print.showLevel     = true
 Print.showCaller    = false
 Print.hooks         = {}
 Print._busy         = false
+Print._once			= {}
+Print._throttle		= {}
 
 local function timestamp()
 	return os.date("%H:%M:%S")
@@ -159,6 +161,66 @@ local function emit(level, ...)
 	Print._busy = false
 end
 
+--- Logs a message only ONCE per session with the specified key.
+-- @realm shared
+-- @string key is a unique key.
+-- @param ... Parts of the message.
+-- @return bool true if the message has been printed.
+function Print:Once(key, ...)
+	if Print._once[key] then return false end
+	Print._once[key] = true
+	emit("info", ...)
+	return true
+end
+
+--- Logs a message no more than once in an `interval' of seconds.
+-- @realm shared
+-- @string key is a unique key.
+-- @number interval is the minimum interval in seconds.
+-- @param ... Parts of the message.
+-- @return bool true if the message has been printed.
+function Print:Throttle(key, interval, ...)
+	interval = interval or 1
+	local now = SysTime()
+	if (now - (Print._throttle[key] or 0)) < interval then
+		return false
+	end
+	Print._throttle[key] = now
+	emit("info", ...)
+	return true
+end
+
+--- Resets `Once`/`Throttle` (useful when restarting the module).
+-- @realm shared
+function Print:Reset()
+	Print._once     = {}
+	Print._throttle = {}
+end
+
+local developer = GetConVar("developer")
+local debugRealm = CreateConVar("psalm_debug_realm", "0", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Set to 1 to enable debug messages on the client, 2 for server, 3 for both.")
+local debugFilter = CreateConVar("psalm_debug_filter", "", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Optional comma-separated filter for debug messages. Only messages containing any of the specified keywords will be printed.")
+local debugRateLimit = CreateConVar("psalm_debug_rate_limit", "0", {FCVAR_ARCHIVE, FCVAR_REPLICATED}, "Set to a positive number to enable rate limiting for debug messages (in seconds).")
+
+--- Returns true when the `developer` convar is set to a value that enables debug output. Does NOT check realm or filter convars: use `GetDeveloperRealm` and `PrintDebug` for that.
+---@realm shared
+---@return boolean
+function Print:GetDeveloperMode()
+    return developer:GetInt() >= 1
+end
+
+--- Returns the current debug realm mode, as set by the `psalm_debug_realm` convar.
+---@realm shared
+---@return string # "client", "server", "both", or "none"
+function Print:GetDeveloperRealm()
+    local mode = debugRealm:GetInt()
+    if ( mode == 3 ) then return "both" end
+    if ( mode == 1 ) then return "client" end
+    if ( mode == 2 ) then return "server" end
+
+    return "none"
+end
+
 --- Logs a low-severity trace message. Hidden unless the level is set to `trace`.
 -- @realm shared
 -- @param ... Any number of values; tables are pretty-printed.
@@ -188,6 +250,11 @@ function Print:Done(...)    emit("success", ...) end
 -- @realm shared
 -- @param ... Any number of values; tables are pretty-printed.
 function Print:Ok(...)      emit("success", ...) end
+
+--- Alias for @{Print:Success}.
+-- @realm shared
+-- @param ... Any number of values; tables are pretty-printed.
+function Print:OK(...)      emit("success", ...) end
 
 --- Logs a warning message.
 -- @realm shared
@@ -341,7 +408,7 @@ end
 
 --- Returns whether printing is enabled.
 -- @realm shared
--- @treturn bool
+-- @return bool
 function Print:IsEnabled()
 	return Print.enabled
 end
@@ -349,7 +416,7 @@ end
 --- Sets the minimum severity that will be printed.
 -- @realm shared
 -- @string level One of: trace, debug, info, success, warning, error, fatal.
--- @treturn bool Whether the level was accepted.
+-- @return bool Whether the level was accepted.
 function Print:SetLevel(level)
 	level = tostring(level or ""):lower()
 	if not LEVELS[level] then
@@ -362,7 +429,7 @@ end
 
 --- Returns the current minimum severity.
 -- @realm shared
--- @treturn string
+-- @return string
 function Print:GetLevel()
 	return Print.level
 end
@@ -370,7 +437,7 @@ end
 --- Returns whether the given level would be printed under the current filter.
 -- @realm shared
 -- @string level Level name to check.
--- @treturn bool
+-- @return bool
 function Print:Is(level)
 	return Print.enabled and (LEVELS[level] or 0) >= (LEVELS[Print.level] or 0)
 end
@@ -381,7 +448,7 @@ end
 function Print:SetPrefix(p)     Print.prefix        = p        end
 --- Returns the current prefix.
 -- @realm shared
--- @treturn string
+-- @return string
 function Print:GetPrefix()      return Print.prefix            end
 --- Toggles the timestamp segment.
 -- @realm shared
@@ -399,7 +466,7 @@ function Print:SetCaller(b)     Print.showCaller    = not not b end
 --- Registers a listener invoked on every emitted message.
 -- @realm shared
 -- @func fn Signature: `fn(level, message, ...)`.
--- @treturn int Id usable with @{Print:RemoveHook}.
+-- @return int Id usable with @{Print:RemoveHook}.
 function Print:OnMessage(fn)
 	if type(fn) ~= "function" then return end
 	Print.hooks[#Print.hooks + 1] = fn
@@ -417,9 +484,9 @@ end
 -- @realm shared
 -- @string name Label used in the log message.
 -- @func fn Function to execute.
--- @treturn bool Whether `fn` succeeded.
--- @treturn any Error value if it failed.
--- @treturn number Duration in milliseconds.
+-- @return bool Whether `fn` succeeded.
+-- @return any Error value if it failed.
+-- @return number Duration in milliseconds.
 function Print:Benchmark(name, fn)
 	local t0 = SysTime()
 	local ok, err = pcall(fn)
@@ -436,7 +503,7 @@ end
 -- @realm shared
 -- @bool condition The value to assert.
 -- @param ... Message parts forwarded to @{Print:Fatal}.
--- @treturn bool Whether the assertion passed.
+-- @return bool Whether the assertion passed.
 function Print:Assert(condition, ...)
 	if condition then return true end
 	emit("fatal", ...)
@@ -448,8 +515,8 @@ end
 -- @realm shared
 -- @string name Header text shown before execution.
 -- @func fn Function to execute.
--- @treturn bool Whether `fn` succeeded.
--- @treturn any Error value if it failed.
+-- @return bool Whether `fn` succeeded.
+-- @return any Error value if it failed.
 function Print:Group(name, fn)
 	Print:Header(name)
 	local ok, err = pcall(fn)
