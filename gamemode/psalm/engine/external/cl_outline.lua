@@ -1,6 +1,6 @@
 ---
--- @author https://github.com/WardenPotato and https://github.com/ShadowBonnieRUS
--- @module outline
+---@author https://github.com/WardenPotato and https://github.com/ShadowBonnieRUS
+---@module outline
 
 local istable = istable
 local render = render
@@ -143,12 +143,12 @@ end
 
 ---
 -- Adds an outline to a given list of entities.
--- @param table ents List of @{Entity}
--- @param Color color The color of the added outline
--- @param number mode [OUTLINE_MODE_BOTH, OUTLINE_MODE_NOTVISIBLE, OUTLINE_MODE_VISIBLE]
--- @param number render_type [OUTLINE_RENDERTYPE_BEFORE_VM, OUTLINE_RENDERTYPE_BEFORE_EF, OUTLINE_RENDERTYPE_AFTER_EF]
--- @param number outline_thickness The thickness of the added outline in pixels
--- @realm client
+---@param table ents List of @{Entity}
+---@param Color color The color of the added outline
+---@param number mode [OUTLINE_MODE_BOTH, OUTLINE_MODE_NOTVISIBLE, OUTLINE_MODE_VISIBLE]
+---@param number render_type [OUTLINE_RENDERTYPE_BEFORE_VM, OUTLINE_RENDERTYPE_BEFORE_EF, OUTLINE_RENDERTYPE_AFTER_EF]
+---@param number outline_thickness The thickness of the added outline in pixels
+---@realm client
 function outline.Add(ents, color, mode, render_type, outline_thickness)
     -- Make the default behaviour comply with older revisions
     if not render_type then
@@ -201,8 +201,8 @@ function outline.Add(ents, color, mode, render_type, outline_thickness)
 end
 
 ---
--- @return Entity The last rendered @{Entity}
--- @realm client
+---@return Entity The last rendered @{Entity}
+---@realm client
 function outline.RenderedEntity()
     return RenderEnt
 end
@@ -361,7 +361,7 @@ local function Render()
 end
 
 local function RenderOutlines()
-    -- @realm client
+    ---@realm client
     hook.Run("PreDrawOutlines", GetRenderType())
 
     local listSizes = GetCurrentListsSize()

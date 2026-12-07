@@ -17,7 +17,7 @@
 --   psalm/gamemode/psalm/engine/libraries/sh_color.lua
 --   psalm/gamemode/<other-subfolder>/engine/libraries/sh_color.lua
 -- in priority order.
--- @module Psalm.Loader
+---@module Psalm.Loader
 
 Psalm.Loader = Psalm.Loader or {}
 
@@ -65,8 +65,8 @@ local AUTO_BASE_EXCLUDE = {
 --   (unless disabled via `:SetAutoBases(false)`).
 -- - Every explicit extra base (`:AddBase`).
 -- Cached until `:RefreshBases()` / setters clear the cache.
--- @realm shared
--- @return table
+---@realm shared
+---@return table
 local function getMountBases()
 	if Psalm.Loader._mountBases then return Psalm.Loader._mountBases end
 
@@ -106,8 +106,8 @@ end
 --- Включает/выключает автоматическое обнаружение подпапок `gamemode/`
 -- как баз. Включено по умолчанию. Выключай, если структура каталогов
 -- содержит папки-соседи, чьи имена совпадают с подпутями движка.
--- @realm shared
--- @bool enabled
+---@realm shared
+---@bool enabled
 function Psalm.Loader:SetAutoBases(enabled)
 	self._autoBases  = enabled ~= false
 	self._mountBases = nil
@@ -115,8 +115,8 @@ end
 
 --- Явно регистрирует подпапку `gamemode/` как дополнительную базу.
 -- Нужен, когда автодискавери выключен, либо когда база лежит вне `gamemode/*/`.
--- @realm shared
--- @string subdir e.g. `"packs/core"`.
+---@realm shared
+---@string subdir e.g. `"packs/core"`.
 function Psalm.Loader:AddBase(subdir)
 	if type(subdir) ~= "string" then return end
 	local norm = subdir:gsub("^/+", ""):gsub("/+$", "")
@@ -127,15 +127,15 @@ function Psalm.Loader:AddBase(subdir)
 end
 
 --- Сбрасывает все базы, добавленные через @{loader:AddBase}.
--- @realm shared
+---@realm shared
 function Psalm.Loader:ClearExtraBases()
 	self._extraBases = {}
 	self._mountBases = nil
 end
 
 --- Возвращает текущий список баз (для отладки).
--- @realm shared
--- @treturn table
+---@realm shared
+---@return table
 function Psalm.Loader:GetBasesDebug()
 	local out = {}
 	for i, b in ipairs(getMountBases()) do
@@ -174,9 +174,9 @@ end
 
 --- Returns a sorted list of subfolders inside the 'sDir`
 -- (merging across all databases, duplicates eliminated).
--- @realm shared
--- @string sDir is the path relative to `gamemode/` (or the Lua root).
--- @return table is an array of subfolder names.
+---@realm shared
+---@string sDir is the path relative to `gamemode/` (or the Lua root).
+---@return table is an array of subfolder names.
 function loader:ListSubdirs(sDir)
 	local out, seen = {}, {}
 	if type(sDir) ~= "string" then return out end
@@ -200,9 +200,9 @@ end
 
 --- Recursively checks if there is at least one `.lua` file in the `sDir`
 -- (including in nested subfolders). Combines the result across all databases.
--- @realm shared
--- @string sDir is the path relative to `gamemode/`.
--- @return bool
+---@realm shared
+---@string sDir is the path relative to `gamemode/`.
+---@return bool
 function loader:HasLuaFiles(sDir)
 	if type(sDir) ~= "string" then return false end
 	if not (GM and GM.FolderName and GM.FolderName ~= "") then return false end
@@ -254,7 +254,7 @@ end
 
 -- ── Raw include (no lock logic) ─────────────────────────────────────────────
 
---- @local
+----@local
 -- Bare-bones include used by both the public lock-wrapper and Directory.
 local function rawInclude(self, sFile, sRealm)
 	local resolved = resolveLuaPath(sFile)
@@ -303,9 +303,9 @@ end
 --   * Any Include while a Directory is active — runs synchronously under
 --     the Directory's serialization (never touches the Include lock).
 --
--- @realm shared
--- @string sFile Relative path to the Lua file.
--- @string[opt] sRealm Optional realm hint (see @{loader:GetRealm}).
+---@realm shared
+---@string sFile Relative path to the Lua file.
+---@string[opt] sRealm Optional realm hint (see @{loader:GetRealm}).
 function loader:Include(sFile, sRealm)
 	if type(sFile) ~= "string" then
 		loaderMsg(Color(255, 100, 100), "Include skipped: expected string, got " .. type(sFile))
@@ -368,7 +368,7 @@ end
 -- ── Directory with serialization ────────────────────────────────────────────
 
 --- Internal iteration body (no locks).
--- @local
+---@local
 function loader:_processDirectory(sDir, bLua, exclude)
 	local total, seen = 0, {}
 
@@ -411,11 +411,11 @@ end
 --- Directory is loading) is queued and only runs after the current
 --- Directory finishes.
 --
--- @realm shared
--- @string sDir Path relative to `gamemode/`, or the Lua mount root when `bLua` is true.
--- @bool[opt=false] bLua When true, search the Lua mount directly instead of `gamemode/`.
--- @table[opt] exclude Table of filenames to skip, e.g. `{ ["module.lua"] = true }`.
--- @return int Number of files iterated.
+---@realm shared
+---@string sDir Path relative to `gamemode/`, or the Lua mount root when `bLua` is true.
+---@bool[opt=false] bLua When true, search the Lua mount directly instead of `gamemode/`.
+---@table[opt] exclude Table of filenames to skip, e.g. `{ ["module.lua"] = true }`.
+---@return int Number of files iterated.
 function loader:Directory(sDir, bLua, exclude)
 	if type(sDir) ~= "string" then
 		loaderMsg(Color(255, 100, 100), "Directory skipped: bad path")
@@ -453,16 +453,16 @@ end
 
 -- ── Introspection / maintenance ─────────────────────────────────────────────
 
---- @return bool Whether a Directory is currently being iterated.
+----@return bool Whether a Directory is currently being iterated.
 function loader:IsDirectoryActive() return self._dirLock end
 
---- @return bool Whether an Include is currently on the fresh (lock-holding) level.
+----@return bool Whether an Include is currently on the fresh (lock-holding) level.
 function loader:IsIncludeActive()   return self._includeLock end
 
---- @return int Pending Include count.
+----@return int Pending Include count.
 function loader:PendingIncludes()   return #self._includeQueue end
 
---- @return int Pending Directory count.
+----@return int Pending Directory count.
 function loader:PendingDirectories() return #self._dirQueue end
 
 --- Drops every pending queue and clears lock state. Useful for hot-reloads.

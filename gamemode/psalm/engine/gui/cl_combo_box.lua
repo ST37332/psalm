@@ -17,7 +17,7 @@ function OPTIONS:Init()
     self.Options = {}
 end
 
--- @TODO: Add this to Psalmsuite
+---@TODO: Add this to Psalmsuite
 function OPTIONS:FindValidPos()
     local cursorPosX, cursorPosY = input.GetCursorPos()
     local screenResX, screenResY = ScrW(), ScrH()

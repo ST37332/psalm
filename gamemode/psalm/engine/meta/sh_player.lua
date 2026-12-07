@@ -1,5 +1,5 @@
 --- Some shared functions for players.
--- @module Psalm.Player
+---@module Psalm.Player
 
 Psalm.Player = Psalm.Player or {}
 Global = Global or {}
@@ -45,7 +45,7 @@ function Global.GetModelBase( sModel )
 end
 
 function PLAYER:IsNewbie()
-    -- @TODO: Figure out something for IsNewbie system
+    ---@TODO: Figure out something for IsNewbie system
 	
 	return false
 end

@@ -14,7 +14,7 @@
 --     }
 --
 -- The `module.lua` is loaded FIRST, the rest of the `*.lua` in the folder is loaded after.
--- @module Psalm.Modules
+---@module Psalm.Modules
 
 Psalm.Modules = Psalm.Modules or {}
 
@@ -62,7 +62,7 @@ local function scanModuleFolders()
 	return dirs or {}
 end
 
--- @return int The number of successfully uploaded files.
+---@return int The number of successfully uploaded files.
 function Modules:LoadAll()
 	if self._loading then
 		log("Warn", "LoadAll() уже выполняется — пропускаю повтор")
@@ -142,9 +142,9 @@ function Modules:LoadAll()
 end
 
 --- Reads and normalizes the `module.lua` of the module.
--- @string folderName is the name of the folder under `modules/`.
--- @return table|nil Metadata or nil.
--- @return string|nil Error message (if it is a "module", but broken).
+---@string folderName is the name of the folder under `modules/`.
+---@return table|nil Metadata or nil.
+---@return string|nil Error message (if it is a "module", but broken).
 function Modules:ReadMetadata(folderName)
 	local modulePath = "modules/" .. folderName
 	local moduleLua  = modulePath .. "/module.lua"
@@ -173,8 +173,8 @@ function Modules:ReadMetadata(folderName)
 end
 
 --- Loads files of one module (after `ReadMetadata`).
--- @table meta Normalized metadata.
--- @return bool Success.
+---@table meta Normalized metadata.
+---@return bool Success.
 function Modules:DoLoadModule(meta)
 	local folderName = meta._folder
 	if self.loaded[folderName] then return true end
@@ -235,9 +235,9 @@ end
 -- Order on each level:
 -- 1) if the subfolder contains .lua (recursively), we load its files + recursion;
 -- 2) if empty (none .lua in nested levels) — Warn and skip.
--- @realm shared
--- @string sDir Base folder (for example, `"modules/tree"`).
--- @string[opt=" "] indent Prefix for logs.
+---@realm shared
+---@string sDir Base folder (for example, `"modules/tree"`).
+---@string[opt=" "] indent Prefix for logs.
 function Modules:_loadSubdirs(sDir, indent)
 	indent = indent or "  "
 	local subdirs = Loader:ListSubdirs(sDir)
@@ -259,8 +259,8 @@ function Modules:_loadSubdirs(sDir, indent)
 end
 
 --- Reloads one module (dev helper).
--- @string folderName Folder name.
--- @return table|nil
+---@string folderName Folder name.
+---@return table|nil
 function Modules:ReloadModule(folderName)
 	if not self.loaded[folderName] then
 		log("Warn", "Нельзя перезагрузить незагруженный модуль: " .. folderName)
@@ -277,21 +277,21 @@ function Modules:ReloadModule(folderName)
 end
 
 --- Metadata of the loaded module.
--- @string name is the folder name.
--- @return table|nil
+---@string name is the folder name.
+---@return table|nil
 function Modules:Get(name)        return self.list[name]  end
 
 --- Whether the module is loaded.
--- @string name is the folder name.
--- @return bool
+---@string name is the folder name.
+---@return bool
 function Modules:IsLoaded(name)   return self.loaded[name] == true end
 
 --- All metadata.
--- @return table
+---@return table
 function Modules:GetAll()         return self.list        end
 
 --- A list sorted by priority.
--- @return table
+---@return table
 function Modules:GetOrdered()     return self.order       end
 
 Modules.Loaded = true

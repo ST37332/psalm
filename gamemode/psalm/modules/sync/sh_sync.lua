@@ -7,7 +7,7 @@
 --   self:SetSyncVar( "weaponRaised", true )   -- server
 --   self:GetSyncVar( "weaponRaised", false )  -- shared
 --
--- @module Psalm.SyncVars
+---@module Psalm.SyncVars
 
 Psalm = Psalm or {}
 Psalm.SyncVars = Psalm.SyncVars or {}
@@ -41,21 +41,21 @@ local NET_REQUEST   = "Psalm.SyncVar.Request"
 -- Utils
 --=======================================================================================
 
---- @internal
+----@internal
 local function caller( skip )
 	local info = debug.getinfo( ( skip or 1 ) + 1, "Sl" )
 	if not info then return "?" end
 	return string.format( "%s:%d", info.short_src or "?", info.currentline or 0 )
 end
 
---- @internal
+----@internal
 local function describePlayer( ply )
 	if not IsValid( ply ) then return "<invalid>" end
 	if ply:IsBot() then return string.format( "%s (Bot#%d)", ply:Nick(), ply:EntIndex() ) end
 	return string.format( "%s (%s)", ply:Nick(), ply:SteamID() )
 end
 
---- @internal Returns the per-player storage table, optionally creating it.
+----@internal Returns the per-player storage table, optionally creating it.
 local function store( ply, create )
 	if not IsValid( ply ) then return nil end
 	local t = ply:GetTable()
@@ -67,24 +67,23 @@ local function store( ply, create )
 	return t.Psalm.syncVars
 end
 
---- @internal Trace-level formatted log, cheap when trace is filtered out.
+----@internal Trace-level formatted log, cheap when trace is filtered out.
 local function logTrace( fmt, ... )
-	if SyncVars.enabled and Print:Is( "trace" ) then
-		Print:Trace( string.format( fmt, ... ) )
+	if SyncVars.enabled and Print:Is("debug") then
+		Print:Debug( string.format( fmt, ... ) )
 	end
 end
 
 local PLAYER = FindMetaTable( "Player" )
-if not PLAYER then return end
 
 --=======================================================================================
 -- Shared API
 --=======================================================================================
 
 --- Returns the value of `name`, or `default` when unset.
--- @realm shared
--- @string name
--- @param[opt] default
+---@realm shared
+---@string name
+---@param[opt] default
 function PLAYER:GetSyncVar( name, default )
 	local s = store( self, false )
 	local value = ( s and s[name] ~= nil ) and s[name] or default
@@ -96,17 +95,17 @@ function PLAYER:GetSyncVar( name, default )
 	return value
 end
 
---- @realm shared
--- @string name
--- @return boolean
+----@realm shared
+---@string name
+---@return boolean
 function PLAYER:HasSyncVar( name )
 	local s = store( self, false )
 	return s ~= nil and s[name] ~= nil
 end
 
 --- Returns a shallow copy of every sync var on this player.
--- @realm shared
--- @return table
+---@realm shared
+---@return table
 function PLAYER:GetSyncVars()
 	local s = store( self, false )
 	local out = {}
@@ -115,20 +114,20 @@ function PLAYER:GetSyncVars()
 end
 
 --- Toggles the module at runtime.
--- @realm shared
--- @bool b
+---@realm shared
+---@bool b
 function SyncVars.SetEnabled( b )
 	SyncVars.enabled = not not b
 	Print:Info( "[SyncVar] enabled = " .. tostring( SyncVars.enabled ) )
 end
 
---- @realm shared
--- @return boolean
+----@realm shared
+---@return boolean
 function SyncVars.IsEnabled() return SyncVars.enabled end
 
 --- Pretty-print a player's sync vars to the console.
--- @realm shared
--- @param Player ply
+---@realm shared
+---@param Player ply
 function SyncVars.Dump( ply )
 	local s = store( ply, false ) or {}
 	Print:Header( "SyncVar Dump: " .. describePlayer( ply ) )
@@ -146,7 +145,7 @@ if SERVER then
 		util.AddNetworkString( name )
 	end
 
-	--- @internal Sends a single var to the owning client.
+	----@internal Sends a single var to the owning client.
 	function PLAYER:SendSyncVar( name, value )
 		if not IsValid( self ) then return end
 		net.Start( NET_SET )
@@ -157,10 +156,10 @@ if SERVER then
 
 	--- Authoritative write.
 	-- Passing `nil` behaves like `:ClearSyncVar(name)`.
-	-- @realm server
-	-- @string name
-	-- @param value Any net-serializable value.
-	-- @return boolean
+	---@realm server
+	---@string name
+	---@param value Any net-serializable value.
+	---@return boolean
 	function PLAYER:SetSyncVar( name, value )
 		if not SyncVars.enabled then
 			Print:Warning( string.format( "[SyncVar] SET ignored (disabled) %s[%s] @ %s",
@@ -203,9 +202,9 @@ if SERVER then
 	end
 
 	--- Removes one var from both realms.
-	-- @realm server
-	-- @string name
-	-- @return boolean Did anything change?
+	---@realm server
+	---@string name
+	---@return boolean Did anything change?
 	function PLAYER:ClearSyncVar( name )
 		local s = store( self, false )
 		if not s or s[name] == nil then return false end
@@ -225,7 +224,7 @@ if SERVER then
 	end
 
 	--- Wipes every sync var.
-	-- @realm server
+	---@realm server
 	function PLAYER:ClearAllSyncVars()
 		local s = store( self, false )
 		if not s then return end
@@ -244,7 +243,7 @@ if SERVER then
 	end
 
 	--- Pushes the full state to this player's client.
-	-- @realm server
+	---@realm server
 	function PLAYER:SyncAllSyncVars()
 		if not IsValid( self ) then return end
 
@@ -279,7 +278,7 @@ end
 --=======================================================================================
 
 if CLIENT then
-	--- @internal
+	----@internal
 	local function localStore()
 		local ply = LocalPlayer()
 		if not IsValid( ply ) then return nil, nil end

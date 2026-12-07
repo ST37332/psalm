@@ -1,6 +1,6 @@
 --- Cached Screen Width and Height
 -- Caches the screen width and height to avoid repeated calls to ScrW() and ScrH().
--- @Srlion & Winkarst
+---@Srlion & Winkarst
 
 local cScrW = ScrW()
 local cScrH = ScrH()

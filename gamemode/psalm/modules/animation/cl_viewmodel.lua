@@ -1,5 +1,5 @@
 --- First-person view model tilt for the weapon-raise system. While the local player's weapon is lowered (`!PLAYER:IsWeaponRaised()`), the view model eases into a lowered offset + cant so the lowered state reads in first person the same way the third-person pose does. Driven entirely client-side off the raise syncvar; the offset is layered on top of whatever the weapon itself positions, so per-weapon view model code (e.g. the longsword base's `GetViewModelPosition`) still runs.
-
+Psalm.animation = Psalm.animation or {}
 --- Replicates the engine-default `GM:CalcViewModelView` so per-weapon `GetViewModelPosition` / `CalcViewModelView` still position the model before we layer the lowered tilt on top. Returning non-nil from our hook suppresses the default gamemode method, so we have to run these ourselves or weapons lose their custom view model placement.
 ---@realm client
 ---@param weapon Weapon Active weapon being drawn.

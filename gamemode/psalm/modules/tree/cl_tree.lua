@@ -60,18 +60,40 @@ local function WrapText(text, font, maxW)
     return lines
 end
 
-local function DrawLineWorld(canvas, x1, y1, x2, y2, thickness, color)
-    local sx1, sy1 = canvas:WorldToScreen(x1, y1)
-    local sx2, sy2 = canvas:WorldToScreen(x2, y2)
+-- Пересечение луча из центра ноды (cx,cy) в направлении (dirX,dirY)
+-- с краем её прямоугольника размером NODE_W × NODE_H.
+local function GetEdgePoint(node, dirX, dirY)
+    local hw, hh = NODE_W * 0.5, NODE_H * 0.5
+    local adx, ady = math.abs(dirX), math.abs(dirY)
+    if adx < 1e-6 and ady < 1e-6 then return node.pos.x, node.pos.y end
+    local tx = adx > 1e-6 and (hw / adx) or math.huge
+    local ty = ady > 1e-6 and (hh / ady) or math.huge
+    local t = math.min(tx, ty)
+    return node.pos.x + dirX * t, node.pos.y + dirY * t
+end
+
+local function DrawNodeConnection(canvas, fromNode, toNode, thickness, color)
+    local pdx, pdy = toNode.pos.x - fromNode.pos.x, toNode.pos.y - fromNode.pos.y
+    local plen = math.sqrt(pdx * pdx + pdy * pdy)
+    if plen < 0.01 then return end
+    local dirX, dirY = pdx / plen, pdy / plen
+
+    local fx, fy   = GetEdgePoint(fromNode,  dirX,  dirY)
+    local txx, tyy = GetEdgePoint(toNode,   -dirX, -dirY)
+
+    local sx1, sy1 = canvas:WorldToScreen(fx, fy)
+    local sx2, sy2 = canvas:WorldToScreen(txx, tyy)
+
     local dx, dy = sx2 - sx1, sy2 - sy1
     local len = math.sqrt(dx * dx + dy * dy)
     if len < 0.5 then return end
+
     surface.SetMaterial(MAT_WHITE)
     surface.SetDrawColor(color)
     surface.DrawTexturedRectRotated(
         (sx1 + sx2) * 0.5, (sy1 + sy2) * 0.5,
-        len, thickness * canvas.zoom,
-        math.deg(math.atan2(dy, dx))
+        len, math.max(1, thickness * canvas.zoom),
+        -math.deg(math.atan2(dy, dx))
     )
 end
 
@@ -152,6 +174,7 @@ function CANVAS:CenterView()
     self.zoom = math.Clamp(fitZoom, MIN_ZOOM, MAX_ZOOM)
     self.panX = w * 0.5 - cx * self.zoom
     self.panY = h * 0.5 - cy * self.zoom
+    self.panY = self.panY - 40
 end
 
 function CANVAS:Think()
@@ -223,14 +246,57 @@ end
 -- Rendering
 ----------------------------------------------------------------
 
+
 function CANVAS:Paint(w, h)
     surface.SetDrawColor(COL_BG)
     surface.DrawRect(0, 0, w, h)
     self:PaintGrid(w, h)
+    self:PaintBranchHeaders() -- ← новое
     self:PaintLines()
     self:PaintNodes()
     if self.hovered and not self.dragging then
         self:PaintTooltip(self.hovered, w, h)
+    end
+end
+
+function CANVAS:PaintBranchHeaders()
+    local branches = Psalm.Tree.GetBranchesInTree(self.treeId)
+    local headerWorldY = -NODE_H * 0.5 - 50
+
+    for _, branch in ipairs(branches) do
+        if branch._bounds then
+            local cx, cy = self:WorldToScreen(branch._bounds.centerX, headerWorldY)
+            local text = branch.name
+
+            surface.SetFont(FONT_NODE)
+            local tw, th = surface.GetTextSize(text)
+            tw, th = tw * self.zoom, th * self.zoom
+
+            local pad   = 8 * self.zoom
+            local barH  = th + pad * 2
+            local barW  = math.max(tw + pad * 4, (branch._bounds.maxX - branch._bounds.minX) * self.zoom)
+            local bx    = cx - barW * 0.5
+            local by    = cy - barH
+
+            local col = branch.color or Color(150, 150, 150)
+
+            -- фон
+            surface.SetDrawColor(col.r, col.g, col.b, 220)
+            surface.DrawRect(bx, by, barW, barH)
+
+            -- нижняя цветная линия (тонкая, к колонке)
+            surface.SetDrawColor(col.r, col.g, col.b, 100)
+            local colCenterX = (branch._bounds.centerX) * self.zoom + self.panX
+            local topNodeY   = self:WorldToScreen(0, -NODE_H * 0.5)
+            surface.DrawRect(colCenterX - 1 * self.zoom, by + barH, math.max(1, 2 * self.zoom), topNodeY - (by + barH))
+
+            -- текст
+            draw.SimpleText(
+                text, FONT_NODE,
+                bx + barW * 0.5, by + barH * 0.5,
+                Color(255, 255, 255), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER
+            )
+        end
     end
 end
 
@@ -260,7 +326,7 @@ function CANVAS:PaintLines()
 
                 for _, preId in ipairs(allPre) do
                     local preNode = Psalm.Tree.Nodes[preId]
-
+                    -- Рисуем внутри текущего трея (включая cross-branch)
                     if preNode and preNode.tree == self.treeId and Psalm.Tree.IsVisible(lp, preId) then
                         local preDone = Psalm.Tree.IsUnlocked(lp, preId)
                         local col
@@ -273,10 +339,7 @@ function CANVAS:PaintLines()
                         else
                             col = COL_LINE_LOCKED
                         end
-                        DrawLineWorld(self,
-                            preNode.pos.x, preNode.pos.y,
-                            node.pos.x,    node.pos.y,
-                            LINE_THICK, col)
+                        DrawNodeConnection(self, preNode, node, LINE_THICK, col)
                     end
                 end
             end
@@ -422,6 +485,20 @@ function CANVAS:PaintTooltip(node, canvasW, canvasH)
 
     draw.SimpleText(node.name, "DermaLarge", cx, cy, COL_TEXT, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
     cy = cy + headerH + 6
+    
+    local branch = Psalm.Tree.GetBranch(node.branch)
+    if branch then
+        cy = cy + 18
+        draw.SimpleText(
+            "[" .. branch.name .. "]",
+            "DermaDefault",
+            cx, cy,
+            branch.color or COL_TEXT_DIM,
+            TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP
+        )
+        cy = cy + lineH - 18
+    end
+    cy = cy + 6
 
     for _, line in ipairs(descLines) do
         draw.SimpleText(line, "DermaDefault", cx, cy, COL_TEXT_DIM, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)

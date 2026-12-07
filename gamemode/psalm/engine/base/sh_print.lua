@@ -1,5 +1,5 @@
 --- Colored console logging library with severities, hooks, and utilities.
--- @module Psalm.Print
+---@module Psalm.Print
 
 Psalm.Print = Psalm.Print or {}
 
@@ -10,7 +10,7 @@ local unpack = unpack or table.unpack
 local format = string.format
 
 --- Mapping of level name to numeric severity.
--- @table Print.Levels
+---@table Print.Levels
 local LEVELS = {
 	trace   = 0,
 	debug   = 1,
@@ -23,7 +23,7 @@ local LEVELS = {
 }
 
 --- Mapping of level name to display color.
--- @table Print.Colors
+---@table Print.Colors
 local LEVEL_COLORS = {
 	trace   = color.muted   or color.gray,
 	debug   = color.debug   or color.purple,
@@ -36,7 +36,7 @@ local LEVEL_COLORS = {
 }
 
 --- Mapping of level name to display label.
--- @table Print.Labels
+---@table Print.Labels
 local LEVEL_LABELS = {
 	trace   = "TRACE",
 	debug   = "DEBUG",
@@ -162,10 +162,10 @@ local function emit(level, ...)
 end
 
 --- Logs a message only ONCE per session with the specified key.
--- @realm shared
--- @string key is a unique key.
--- @param ... Parts of the message.
--- @return bool true if the message has been printed.
+---@realm shared
+---@string key is a unique key.
+---@param ... Parts of the message.
+---@return bool true if the message has been printed.
 function Print:Once(key, ...)
 	if Print._once[key] then return false end
 	Print._once[key] = true
@@ -174,11 +174,11 @@ function Print:Once(key, ...)
 end
 
 --- Logs a message no more than once in an `interval' of seconds.
--- @realm shared
--- @string key is a unique key.
--- @number interval is the minimum interval in seconds.
--- @param ... Parts of the message.
--- @return bool true if the message has been printed.
+---@realm shared
+---@string key is a unique key.
+---@number interval is the minimum interval in seconds.
+---@param ... Parts of the message.
+---@return bool true if the message has been printed.
 function Print:Throttle(key, interval, ...)
 	interval = interval or 1
 	local now = SysTime()
@@ -191,7 +191,7 @@ function Print:Throttle(key, interval, ...)
 end
 
 --- Resets `Once`/`Throttle` (useful when restarting the module).
--- @realm shared
+---@realm shared
 function Print:Reset()
 	Print._once     = {}
 	Print._throttle = {}
@@ -222,95 +222,95 @@ function Print:GetDeveloperRealm()
 end
 
 --- Logs a low-severity trace message. Hidden unless the level is set to `trace`.
--- @realm shared
--- @param ... Any number of values; tables are pretty-printed.
+---@realm shared
+---@param ... Any number of values; tables are pretty-printed.
 function Print:Trace(...)   emit("trace",   ...) end
 
 --- Logs a debug message. Hidden unless the level is `debug` or `trace`.
--- @realm shared
--- @param ... Any number of values; tables are pretty-printed.
+---@realm shared
+---@param ... Any number of values; tables are pretty-printed.
 function Print:Debug(...)   emit("debug",   ...) end
 
 --- Logs a standard informational message.
--- @realm shared
--- @param ... Any number of values; tables are pretty-printed.
+---@realm shared
+---@param ... Any number of values; tables are pretty-printed.
 function Print:Info(...)    emit("info",    ...) end
 
 --- Logs a success message.
--- @realm shared
--- @param ... Any number of values; tables are pretty-printed.
+---@realm shared
+---@param ... Any number of values; tables are pretty-printed.
 function Print:Success(...) emit("success", ...) end
 
 --- Alias for @{Print:Success}.
--- @realm shared
--- @param ... Any number of values; tables are pretty-printed.
+---@realm shared
+---@param ... Any number of values; tables are pretty-printed.
 function Print:Done(...)    emit("success", ...) end
 
 --- Alias for @{Print:Success}.
--- @realm shared
--- @param ... Any number of values; tables are pretty-printed.
+---@realm shared
+---@param ... Any number of values; tables are pretty-printed.
 function Print:Ok(...)      emit("success", ...) end
 
 --- Alias for @{Print:Success}.
--- @realm shared
--- @param ... Any number of values; tables are pretty-printed.
+---@realm shared
+---@param ... Any number of values; tables are pretty-printed.
 function Print:OK(...)      emit("success", ...) end
 
 --- Logs a warning message.
--- @realm shared
--- @param ... Any number of values; tables are pretty-printed.
+---@realm shared
+---@param ... Any number of values; tables are pretty-printed.
 function Print:Warning(...) emit("warning", ...) end
 
 --- Alias for @{Print:Warning}.
--- @realm shared
--- @param ... Any number of values; tables are pretty-printed.
+---@realm shared
+---@param ... Any number of values; tables are pretty-printed.
 function Print:Warn(...)    emit("warning", ...) end
 
 --- Logs an error message.
--- @realm shared
--- @param ... Any number of values; tables are pretty-printed.
+---@realm shared
+---@param ... Any number of values; tables are pretty-printed.
 function Print:Error(...)   emit("error",   ...) end
 
 --- Logs a danger message. Same severity as @{Print:Error}.
--- @realm shared
--- @param ... Any number of values; tables are pretty-printed.
+---@realm shared
+---@param ... Any number of values; tables are pretty-printed.
 function Print:Danger(...)  emit("danger",  ...) end
 
 --- Logs a fatal message and dumps the current stack trace.
--- @realm shared
--- @param ... Any number of values; tables are pretty-printed.
+---@realm shared
+---@param ... Any number of values; tables are pretty-printed.
 function Print:Fatal(...)
 	emit("fatal", ...)
 	Print:StackTrace(20, 2, "fatal")
 end
 
 --- Prints the given table with a human-readable, sorted layout.
--- @realm shared
--- @param tbl The table to inspect.
--- @string[opt] name Optional name shown before the table.
+---@realm shared
+---@param tbl The table to inspect.
+---@string[opt] name Optional name shown before the table.
 function Print:Table(tbl, name)
 	emit("info", (name and (name .. " = ") or "") .. serialize(tbl))
 end
 
 --- Alias for @{Print:Table}.
--- @realm shared
--- @param tbl The table to inspect.
--- @string[opt] name Optional name shown before the table.
+---@realm shared
+---@param tbl The table to inspect.
+---@string[opt] name Optional name shown before the table.
 function Print:PrintTable(tbl, name)
 	Print:Table(tbl, name)
 end
 
 --- Prints a blank line for spacing.
--- @realm shared
+---@realm shared
 function Print:Blank()
 	if not Print.enabled then return end
 	MsgN("")
 end
 
 --- Prints a horizontal divider.
--- @realm shared
--- @string[opt="─"] char The character used to draw the line.
--- @int[opt=60] length The number of characters in the line.
+---@realm shared
+---@string[opt="─"] char The character used to draw the line.
+---@int[opt=60] length The number of characters in the line.
 function Print:Divider(char, length)
 	if not Print.enabled then return end
 	char   = char   or "─"
@@ -319,8 +319,8 @@ function Print:Divider(char, length)
 end
 
 --- Prints a centered header with divider lines on either side.
--- @realm shared
--- @string text Header text.
+---@realm shared
+---@string text Header text.
 function Print:Header(text)
 	if not Print.enabled then return end
 	text = tostring(text)
@@ -331,8 +331,8 @@ function Print:Header(text)
 end
 
 --- Prints a boxed banner around the given text.
--- @realm shared
--- @string text Text placed inside the banner.
+---@realm shared
+---@string text Text placed inside the banner.
 function Print:Banner(text, optcolor)
 	if not Print.enabled then return end
 	text = tostring(text)
@@ -344,9 +344,9 @@ function Print:Banner(text, optcolor)
 end
 
 --- Prints a bulleted list with an optional header.
--- @realm shared
--- @string[opt] title Optional header shown before the list.
--- @table items Array of items to bullet.
+---@realm shared
+---@string[opt] title Optional header shown before the list.
+---@table items Array of items to bullet.
 function Print:List(title, items)
 	if not Print.enabled then return end
 	if title then Print:Header(title) end
@@ -356,8 +356,8 @@ function Print:List(title, items)
 end
 
 --- Prints text with a rainbow hue gradient.
--- @realm shared
--- @string text Text to colorize.
+---@realm shared
+---@string text Text to colorize.
 function Print:Rainbow(text)
 	if not Print.enabled then return end
 	text = tostring(text)
@@ -373,10 +373,10 @@ function Print:Rainbow(text)
 end
 
 --- Dumps the current Lua stack trace to the console.
--- @realm shared
--- @int[opt=20] depth Maximum number of frames to show.
--- @int[opt=1] skip Number of frames to skip from the top.
--- @string[opt="trace"] level Level the trace is emitted under.
+---@realm shared
+---@int[opt=20] depth Maximum number of frames to show.
+---@int[opt=1] skip Number of frames to skip from the top.
+---@string[opt="trace"] level Level the trace is emitted under.
 function Print:StackTrace(depth, skip, level)
 	depth = depth or 20
 	skip  = skip  or 1
@@ -400,23 +400,23 @@ function Print:StackTrace(depth, skip, level)
 end
 
 --- Enables or disables the whole library.
--- @realm shared
--- @bool b New enabled state.
+---@realm shared
+---@bool b New enabled state.
 function Print:SetEnabled(b)
 	Print.enabled = not not b
 end
 
 --- Returns whether printing is enabled.
--- @realm shared
--- @return bool
+---@realm shared
+---@return bool
 function Print:IsEnabled()
 	return Print.enabled
 end
 
 --- Sets the minimum severity that will be printed.
--- @realm shared
--- @string level One of: trace, debug, info, success, warning, error, fatal.
--- @return bool Whether the level was accepted.
+---@realm shared
+---@string level One of: trace, debug, info, success, warning, error, fatal.
+---@return bool Whether the level was accepted.
 function Print:SetLevel(level)
 	level = tostring(level or ""):lower()
 	if not LEVELS[level] then
@@ -428,45 +428,45 @@ function Print:SetLevel(level)
 end
 
 --- Returns the current minimum severity.
--- @realm shared
--- @return string
+---@realm shared
+---@return string
 function Print:GetLevel()
 	return Print.level
 end
 
 --- Returns whether the given level would be printed under the current filter.
--- @realm shared
--- @string level Level name to check.
--- @return bool
+---@realm shared
+---@string level Level name to check.
+---@return bool
 function Print:Is(level)
 	return Print.enabled and (LEVELS[level] or 0) >= (LEVELS[Print.level] or 0)
 end
 
 --- Sets the tag shown in the prefix brackets.
--- @realm shared
--- @string p Prefix text, or `nil` to hide it.
+---@realm shared
+---@string p Prefix text, or `nil` to hide it.
 function Print:SetPrefix(p)     Print.prefix        = p        end
 --- Returns the current prefix.
--- @realm shared
--- @return string
+---@realm shared
+---@return string
 function Print:GetPrefix()      return Print.prefix            end
 --- Toggles the timestamp segment.
--- @realm shared
--- @bool b Whether to show timestamps.
+---@realm shared
+---@bool b Whether to show timestamps.
 function Print:SetTimestamp(b)  Print.showTimestamp = not not b end
 --- Toggles the level segment.
--- @realm shared
--- @bool b Whether to show level labels.
+---@realm shared
+---@bool b Whether to show level labels.
 function Print:SetShowLevel(b)  Print.showLevel     = not not b end
 --- Toggles the caller segment.
--- @realm shared
--- @bool b Whether to show caller file:line.
+---@realm shared
+---@bool b Whether to show caller file:line.
 function Print:SetCaller(b)     Print.showCaller    = not not b end
 
 --- Registers a listener invoked on every emitted message.
--- @realm shared
--- @func fn Signature: `fn(level, message, ...)`.
--- @return int Id usable with @{Print:RemoveHook}.
+---@realm shared
+---@func fn Signature: `fn(level, message, ...)`.
+---@return int Id usable with @{Print:RemoveHook}.
 function Print:OnMessage(fn)
 	if type(fn) ~= "function" then return end
 	Print.hooks[#Print.hooks + 1] = fn
@@ -474,19 +474,19 @@ function Print:OnMessage(fn)
 end
 
 --- Removes a previously registered listener by id.
--- @realm shared
--- @int id Id returned by @{Print:OnMessage}.
+---@realm shared
+---@int id Id returned by @{Print:OnMessage}.
 function Print:RemoveHook(id)
 	table.remove(Print.hooks, id)
 end
 
 --- Runs `fn`, logging its duration and whether it succeeded.
--- @realm shared
--- @string name Label used in the log message.
--- @func fn Function to execute.
--- @return bool Whether `fn` succeeded.
--- @return any Error value if it failed.
--- @return number Duration in milliseconds.
+---@realm shared
+---@string name Label used in the log message.
+---@func fn Function to execute.
+---@return bool Whether `fn` succeeded.
+---@return any Error value if it failed.
+---@return number Duration in milliseconds.
 function Print:Benchmark(name, fn)
 	local t0 = SysTime()
 	local ok, err = pcall(fn)
@@ -500,10 +500,10 @@ function Print:Benchmark(name, fn)
 end
 
 --- Logs a fatal error and returns `false` when the condition is falsy.
--- @realm shared
--- @bool condition The value to assert.
--- @param ... Message parts forwarded to @{Print:Fatal}.
--- @return bool Whether the assertion passed.
+---@realm shared
+---@bool condition The value to assert.
+---@param ... Message parts forwarded to @{Print:Fatal}.
+---@return bool Whether the assertion passed.
 function Print:Assert(condition, ...)
 	if condition then return true end
 	emit("fatal", ...)
@@ -512,11 +512,11 @@ function Print:Assert(condition, ...)
 end
 
 --- Runs `fn` with a header, catching and logging any error.
--- @realm shared
--- @string name Header text shown before execution.
--- @func fn Function to execute.
--- @return bool Whether `fn` succeeded.
--- @return any Error value if it failed.
+---@realm shared
+---@string name Header text shown before execution.
+---@func fn Function to execute.
+---@return bool Whether `fn` succeeded.
+---@return any Error value if it failed.
 function Print:Group(name, fn)
 	Print:Header(name)
 	local ok, err = pcall(fn)
@@ -525,8 +525,8 @@ function Print:Group(name, fn)
 end
 
 --- Writes args to the console without any decoration.
--- @realm shared
--- @param ... Any number of values.
+---@realm shared
+---@param ... Any number of values.
 function Print:Raw(...)
 	if not Print.enabled then return end
 	local n     = select("#", ...)
@@ -536,10 +536,10 @@ function Print:Raw(...)
 end
 
 --- Logs a message under a custom category label and color.
--- @realm shared
--- @string label Category name shown in brackets.
--- @param col A @{Color} used for the label and message.
--- @param ... Any number of values; tables are pretty-printed.
+---@realm shared
+---@string label Category name shown in brackets.
+---@param col A @{Color} used for the label and message.
+---@param ... Any number of values; tables are pretty-printed.
 function Print:Custom(label, col, ...)
 	if not Print.enabled then return end
 	col = col or color.white
@@ -577,3 +577,13 @@ setmetatable(Print, {
 		emit("info", ...)
 	end,
 })
+
+concommand.Add( "psalm_loglevel", function( _, _, args )
+    local lvl = args[1]
+    if not lvl then
+        print( "current: " .. Psalm.Print:GetLevel() )
+        return
+    end
+    Psalm.Print:SetLevel( lvl )
+    print( "Psalm.Print level -> " .. Psalm.Print:GetLevel() )
+end, nil, "psalm_loglevel <trace|debug|info|success|warning|error|fatal>" )

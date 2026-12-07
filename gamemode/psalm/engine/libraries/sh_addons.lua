@@ -5,7 +5,7 @@
 -- call `Psalm.Loader:Include` / `Psalm.Loader:Directory` (or the shorthand
 -- `ADDON:Include` / `ADDON:Directory`) to pull in extra files that live
 -- outside the conventional subfolders.
--- @module Psalm.Addons
+---@module Psalm.Addons
 
 Psalm.Addons = Psalm.Addons or {}
 
@@ -42,9 +42,9 @@ local function logErr(msg)  say(Color(240, 120, 120), "FAIL ", msg) end
 
 --- Returns whether a path exists anywhere in the gamemode tree.
 -- Checks the gamemode root and every sub-base (mirroring `Psalm.Loader`).
--- @realm shared
--- @string rel Path relative to `gamemode/`.
--- @treturn bool
+---@realm shared
+---@string rel Path relative to `gamemode/`.
+---@return bool
 local function existsInGamemode(rel)
 	if not (GM and GM.FolderName and GM.FolderName ~= "") then return false end
 	local root = GM.FolderName .. "/gamemode/"
@@ -66,9 +66,9 @@ local AddonMeta = {}
 AddonMeta.__index = AddonMeta
 
 --- Returns the base path of the addon, optionally with a subpath appended.
--- @realm shared
--- @string[opt] sub Subpath.
--- @treturn string
+---@realm shared
+---@string[opt] sub Subpath.
+---@return string
 function AddonMeta:GetPath(sub)
 	local base = addon.root .. self.folder
 	if sub then return base .. "/" .. sub end
@@ -76,17 +76,17 @@ function AddonMeta:GetPath(sub)
 end
 
 --- Includes a file relative to the addon folder.
--- @realm shared
--- @string path Relative path, e.g. `"extra/helpers.lua"`.
--- @return Loader result.
+---@realm shared
+---@string path Relative path, e.g. `"extra/helpers.lua"`.
+---@return Loader result.
 function AddonMeta:Include(path)
 	return Psalm.Loader:Include(self:GetPath(path))
 end
 
 --- Loads every `.lua` file in a directory relative to the addon folder.
--- @realm shared
--- @string path Relative directory path, e.g. `"extra"`.
--- @treturn int Number of files iterated.
+---@realm shared
+---@string path Relative directory path, e.g. `"extra"`.
+---@return int Number of files iterated.
 function AddonMeta:Directory(path)
 	return Psalm.Loader:Directory(self:GetPath(path))
 end
@@ -101,8 +101,8 @@ end
 
 --- Returns sorted list of addon folder names under `addons/`.
 -- Hidden folders (`.` prefix) are skipped.
--- @realm shared
--- @treturn table Array of folder names.
+---@realm shared
+---@return table Array of folder names.
 function addon:Scan()
 	if not (GM and GM.FolderName and GM.FolderName ~= "") then return {} end
 
@@ -125,9 +125,9 @@ end
 -- ---------------------------------------------------------------------------
 
 --- Creates a fresh metadata object for an addon folder.
--- @realm shared
--- @string folder Folder name under `addons/`.
--- @treturn table
+---@realm shared
+---@string folder Folder name under `addons/`.
+---@return table
 function addon:NewMeta(folder)
 	return setmetatable({
 		id          = folder,
@@ -146,9 +146,9 @@ end
 -- Loads `sh_core.lua` first (which populates the `ADDON` global), then walks
 -- `libraries/`, `gui/`, `config/` in that order. Errors inside `sh_core.lua`
 -- are caught and logged; the addon is skipped but the loop continues.
--- @realm shared
--- @string folder Folder name under `addons/`.
--- @treturn table|nil Metadata on success, `nil` on failure.
+---@realm shared
+---@string folder Folder name under `addons/`.
+---@return table|nil Metadata on success, `nil` on failure.
 function addon:Load(folder)
 	if self.registry[folder] then
 		logSkip("addon '" .. folder .. "' already loaded")
@@ -235,9 +235,9 @@ end
 
 --- Loads every addon discovered under `addons/`, in alphabetical order.
 -- Idempotent — subsequent calls are ignored once loading has started.
--- @realm shared
--- @bool[opt=false] force Reload even if `loaded` is true.
--- @treturn table Map of id -> metadata for every loaded addon.
+---@realm shared
+---@bool[opt=false] force Reload even if `loaded` is true.
+---@return table Map of id -> metadata for every loaded addon.
 function addon:LoadAll(force)
 	if self.loaded and not force then
 		logSkip("LoadAll ignored — addons already loaded")
@@ -293,16 +293,16 @@ end
 -- ---------------------------------------------------------------------------
 
 --- Returns metadata for a loaded addon.
--- @realm shared
--- @string id Addon folder name.
--- @treturn table|nil
+---@realm shared
+---@string id Addon folder name.
+---@return table|nil
 function addon:Get(id)
 	return self.registry[id]
 end
 
 --- Returns metadata for every loaded addon in load order.
--- @realm shared
--- @treturn table Array of metadata.
+---@realm shared
+---@return table Array of metadata.
 function addon:GetAll()
 	local out = {}
 	for _, id in ipairs(self.order) do
@@ -313,16 +313,16 @@ function addon:GetAll()
 end
 
 --- Returns whether an addon is loaded.
--- @realm shared
--- @string id Addon folder name.
--- @treturn bool
+---@realm shared
+---@string id Addon folder name.
+---@return bool
 function addon:IsLoaded(id)
 	return self.registry[id] ~= nil
 end
 
 --- Returns the number of loaded addons.
--- @realm shared
--- @treturn number
+---@realm shared
+---@return number
 function addon:Count()
 	return #self.order
 end

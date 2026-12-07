@@ -99,7 +99,7 @@ function FRAME:ShowQuit()
     self.QuitButton = self:Add( "psButton" )
     self.QuitButton:SetSize( 96, 32 )
     self.QuitButton:SetPos( self:GetWide() - self.QuitButton:GetWide(), 0 )
-    self.QuitButton:SetText( L( "kernel.ui.elements.close" ) )
+    self.QuitButton:SetText( L( "CLOSE" ) )
     self.QuitButton.DoClick = function()
         self:Close()
     end
@@ -132,13 +132,13 @@ function FRAME:Paint( w, h )
         surface.DrawTexturedRect( 0, 0, w, h )
     end
 
-    if not self.DisableShadows then
-        surface.SetMaterial( MAT_SHADOWS )
-
-        local dimgray = GetPsalmColor( "dimgray", DEFAULT_DIMGRAY )
-        surface.SetDrawColor( dimgray.r, dimgray.g, dimgray.b, 50 )
-        surface.DrawTexturedRectRotated( w / 2, h - 50, 512, 128, 0 )
-    end
+    //if not self.DisableShadows then
+    //    surface.SetMaterial( MAT_SHADOWS )
+        //
+    //    local dimgray = GetPsalmColor( "dimgray", DEFAULT_DIMGRAY )
+    //    surface.SetDrawColor( dimgray.r, dimgray.g, dimgray.b, 50 )
+    //    surface.DrawTexturedRectRotated( w / 2, h - 50, 512, 128, 0 )
+    //end
 end
 
 vgui.Register( "psFrame", FRAME, "DFrame" )

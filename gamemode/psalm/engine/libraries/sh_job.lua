@@ -4,7 +4,7 @@
 -- Internally every entity is keyed by a stable string `uniqueID` (a slug of
 -- the name, or an explicit `data.uniqueID`), so lookups, persistence, and
 -- networking never depend on registration order.
--- @module Psalm.Jobs
+---@module Psalm.Jobs
 
 Psalm.Jobs = Psalm.Jobs or {}
 
@@ -35,7 +35,7 @@ Jobs.QUEUE_CLAIM_TIME     = Jobs.QUEUE_CLAIM_TIME     or 120
 Jobs.QUEUE_SWITCH_COOLDOWN = Jobs.QUEUE_SWITCH_COOLDOWN or 60
 
 --- Default playermodels used when a job doesn't specify any.
--- @table Jobs.DefaultModels
+---@table Jobs.DefaultModels
 Jobs.DefaultModels = {
 	"models/humans/group01/male_01.mdl", "models/humans/group01/male_02.mdl", "models/humans/group01/male_04.mdl",
 	"models/humans/group01/male_05.mdl", "models/humans/group01/male_06.mdl", "models/humans/group01/male_07.mdl",
@@ -69,9 +69,9 @@ end
 -- Lowercases ASCII, replaces runs of non-word characters with `_`, and trims.
 -- When the result would be empty (all non-ASCII input), falls back to a
 -- stable FNV-style hash so `uniqueID` is never empty.
--- @realm shared
--- @string name Display name.
--- @treturn string Slug.
+---@realm shared
+---@string name Display name.
+---@return string Slug.
 local function slugify(name)
 	name = tostring(name or "")
 	local s = name:lower():gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", "")
@@ -96,9 +96,9 @@ end
 -- ---------------------------------------------------------------------------
 
 --- Resolves a faction by numeric index, string slug, or display name.
--- @realm shared
--- @param ref Number index, slug, or display name.
--- @treturn table|nil
+---@realm shared
+---@param ref Number index, slug, or display name.
+---@return table|nil
 function Jobs:ResolveFaction(ref)
 	if isnumber(ref) then return Jobs.factionIndices[ref] end
 	if not isstring(ref) then return nil end
@@ -110,9 +110,9 @@ function Jobs:ResolveFaction(ref)
 end
 
 --- Resolves a category by numeric index, string slug, or display name.
--- @realm shared
--- @param ref Number index, slug, or display name.
--- @treturn table|nil
+---@realm shared
+---@param ref Number index, slug, or display name.
+---@return table|nil
 function Jobs:ResolveCategory(ref)
 	if isnumber(ref) then return Jobs.categoryIndices[ref] end
 	if not isstring(ref) then return nil end
@@ -124,9 +124,9 @@ function Jobs:ResolveCategory(ref)
 end
 
 --- Resolves a job by numeric index, string slug, or display name.
--- @realm shared
--- @param ref Number index, slug, or display name.
--- @treturn table|nil
+---@realm shared
+---@param ref Number index, slug, or display name.
+---@return table|nil
 function Jobs:ResolveJob(ref)
 	if isnumber(ref) then return Jobs.indices[ref] end
 	if not isstring(ref) then return nil end
@@ -142,11 +142,11 @@ end
 -- ---------------------------------------------------------------------------
 
 --- Registers a faction.
--- @realm shared
--- @string name Display name, e.g. `"Combine"`.
--- @table[opt] data Faction fields: `uniqueID`, `color`, `isDefault`,
+---@realm shared
+---@string name Display name, e.g. `"Combine"`.
+---@table[opt] data Faction fields: `uniqueID`, `color`, `isDefault`,
 --   `isGovernment`, `description`, `canSwitchTo(ply, faction)`.
--- @treturn number Numeric faction index, suitable for a `FACTION_*` constant.
+---@return number Numeric faction index, suitable for a `FACTION_*` constant.
 function Jobs:RegisterFaction(name, data)
 	assertName(name, "RegisterFaction")
 	data = data or {}
@@ -184,13 +184,13 @@ end
 -- ---------------------------------------------------------------------------
 
 --- Registers a job category inside a faction.
--- @realm shared
--- @string name Display name, e.g. `"Soldiers"`.
--- @table data Category fields. `faction` is required and accepts a numeric
+---@realm shared
+---@string name Display name, e.g. `"Soldiers"`.
+---@table data Category fields. `faction` is required and accepts a numeric
 --   index, a slug, or a display name. Other fields: `uniqueID`, `color`,
 --   `icon`, `avatar`, `niceName`, `description`, `sortOrder`, `xpPerRank`,
 --   `maxLevel`, `place`.
--- @treturn number Numeric category index, suitable for a `CATEGORY_*` constant.
+---@return number Numeric category index, suitable for a `CATEGORY_*` constant.
 function Jobs:RegisterCategory(name, data)
 	assertName(name, "RegisterCategory")
 
@@ -240,10 +240,10 @@ function Jobs:RegisterCategory(name, data)
 end
 
 --- Alias for @{Jobs:RegisterCategory}.
--- @realm shared
--- @string name Display name.
--- @table data Category data.
--- @treturn number Category index.
+---@realm shared
+---@string name Display name.
+---@table data Category data.
+---@return number Category index.
 function Jobs:AddJobCategory(name, data)
 	return self:RegisterCategory(name, data)
 end
@@ -256,14 +256,14 @@ end
 -- The job's faction is always derived from its category. If `category` is
 -- omitted, the legacy `faction` field is used and the job is attached to
 -- `faction.looseJobs` instead of a category.
--- @realm shared
--- @string name Display name, e.g. `"Recruit"`.
--- @table[opt] data Job fields: `uniqueID`, `category`, `faction` (legacy),
+---@realm shared
+---@string name Display name, e.g. `"Recruit"`.
+---@table[opt] data Job fields: `uniqueID`, `category`, `faction` (legacy),
 --   `model`, `models`, `modelbase`, `modelfallback`, `color`, `description`,
 --   `salary`, `weapons`, `ammo`, `isDefault`, `immunity`, `max`,
 --   `levelRequired`, `pointsRequired`, `registeredRequired`, `whitelistId`,
 --   `canSwitchTo(ply, job)`, `OnJoin`, `OnLeave`, `PlayerLoadout`.
--- @treturn number Numeric job index, suitable for a `TEAM_*` constant.
+---@return number Numeric job index, suitable for a `TEAM_*` constant.
 function Jobs:Register(name, data)
 	assertName(name, "Register")
 	data = data or {}
@@ -383,41 +383,41 @@ end
 -- ---------------------------------------------------------------------------
 
 --- Returns a faction by numeric index, slug, or display name.
--- @realm shared
--- @param identifier Number index, slug, or display name.
--- @treturn table|nil
+---@realm shared
+---@param identifier Number index, slug, or display name.
+---@return table|nil
 function Jobs:GetFaction(identifier)
 	return self:ResolveFaction(identifier)
 end
 
 --- Returns a category by numeric index, slug, or display name.
--- @realm shared
--- @param identifier Number index, slug, or display name.
--- @treturn table|nil
+---@realm shared
+---@param identifier Number index, slug, or display name.
+---@return table|nil
 function Jobs:GetCategory(identifier)
 	return self:ResolveCategory(identifier)
 end
 
 --- Alias for @{Jobs:GetCategory}.
--- @realm shared
--- @param identifier Number index, slug, or display name.
--- @treturn table|nil
+---@realm shared
+---@param identifier Number index, slug, or display name.
+---@return table|nil
 function Jobs:GetJobCategory(identifier)
 	return self:ResolveCategory(identifier)
 end
 
 --- Returns a job by numeric index, slug, or display name.
--- @realm shared
--- @param identifier Number index, slug, or display name.
--- @treturn table|nil
+---@realm shared
+---@param identifier Number index, slug, or display name.
+---@return table|nil
 function Jobs:GetJob(identifier)
 	return self:ResolveJob(identifier)
 end
 
 --- Returns the category a job belongs to, or `nil` for legacy uncategorized jobs.
--- @realm shared
--- @param jobID Number index, slug, or display name.
--- @treturn table|nil
+---@realm shared
+---@param jobID Number index, slug, or display name.
+---@return table|nil
 function Jobs:GetJobCategoryTable(jobID)
 	local job = self:ResolveJob(jobID)
 	if not job or not job.category then return nil end
@@ -425,9 +425,9 @@ function Jobs:GetJobCategoryTable(jobID)
 end
 
 --- Returns the faction a category belongs to.
--- @realm shared
--- @param categoryID Number index, slug, or display name.
--- @treturn table|nil
+---@realm shared
+---@param categoryID Number index, slug, or display name.
+---@return table|nil
 function Jobs:GetCategoryFaction(categoryID)
 	local category = self:ResolveCategory(categoryID)
 	if not category then return nil end
@@ -435,9 +435,9 @@ function Jobs:GetCategoryFaction(categoryID)
 end
 
 --- Returns the faction a job belongs to, resolving through its category.
--- @realm shared
--- @param jobID Number index, slug, or display name.
--- @treturn table|nil
+---@realm shared
+---@param jobID Number index, slug, or display name.
+---@return table|nil
 function Jobs:GetJobFaction(jobID)
 	local job = self:ResolveJob(jobID)
 	if not job then return nil end
@@ -451,9 +451,9 @@ function Jobs:GetJobFaction(jobID)
 end
 
 --- Returns all categories registered under a faction, in registration order.
--- @realm shared
--- @param factionID Number index, slug, or display name.
--- @treturn table Array of category tables.
+---@realm shared
+---@param factionID Number index, slug, or display name.
+---@return table Array of category tables.
 function Jobs:GetFactionCategories(factionID)
 	local faction = self:ResolveFaction(factionID)
 	if not faction then return {} end
@@ -467,9 +467,9 @@ function Jobs:GetFactionCategories(factionID)
 end
 
 --- Returns all jobs belonging to a category, in registration order.
--- @realm shared
--- @param categoryID Number index, slug, or display name.
--- @treturn table Array of job tables.
+---@realm shared
+---@param categoryID Number index, slug, or display name.
+---@return table Array of job tables.
 function Jobs:GetCategoryJobs(categoryID)
 	local category = self:ResolveCategory(categoryID)
 	if not category then return {} end
@@ -483,9 +483,9 @@ function Jobs:GetCategoryJobs(categoryID)
 end
 
 --- Returns every job belonging to a faction (categories first, then loose jobs).
--- @realm shared
--- @param factionID Number index, slug, or display name.
--- @treturn table Array of job tables.
+---@realm shared
+---@param factionID Number index, slug, or display name.
+---@return table Array of job tables.
 function Jobs:GetFactionJobs(factionID)
 	local faction = self:ResolveFaction(factionID)
 	if not faction then return {} end
@@ -508,9 +508,9 @@ function Jobs:GetFactionJobs(factionID)
 end
 
 --- Returns the full hierarchy path for a job.
--- @realm shared
--- @param jobID Number index, slug, or display name.
--- @treturn table|nil `{ faction, category, job }`
+---@realm shared
+---@param jobID Number index, slug, or display name.
+---@return table|nil `{ faction, category, job }`
 function Jobs:GetJobPath(jobID)
 	local job = self:ResolveJob(jobID)
 	if not job then return nil end
@@ -522,17 +522,17 @@ function Jobs:GetJobPath(jobID)
 end
 
 --- Returns the faction associated with a job ID (back-compat wrapper).
--- @realm shared
--- @param jobID Number index, slug, or display name.
--- @treturn table|nil
+---@realm shared
+---@param jobID Number index, slug, or display name.
+---@return table|nil
 function Jobs:GetFactionByJobID(jobID)
 	return self:GetJobFaction(jobID)
 end
 
 --- Returns the job registered for a whitelist ID.
--- @realm shared
--- @string whitelistId Whitelist identifier.
--- @treturn table|nil
+---@realm shared
+---@string whitelistId Whitelist identifier.
+---@return table|nil
 function Jobs:GetJobByWhitelistId(whitelistId)
 	local index = Jobs.whitelistCache[whitelistId]
 	return index and Jobs.indices[index] or nil
@@ -543,27 +543,27 @@ end
 -- ---------------------------------------------------------------------------
 
 --- Returns a faction by numeric 1-based index, or nil when out of range.
--- @realm shared
--- @param index Number index.
--- @treturn table|nil
+---@realm shared
+---@param index Number index.
+---@return table|nil
 function Jobs:GetFactionByIndex(index)
 	if not isnumber(index) then return nil end
 	return Jobs.factionIndices[index]
 end
 
 --- Returns a category by numeric 1-based index, or nil when out of range.
--- @realm shared
--- @param index Number index.
--- @treturn table|nil
+---@realm shared
+---@param index Number index.
+---@return table|nil
 function Jobs:GetCategoryByIndex(index)
 	if not isnumber(index) then return nil end
 	return Jobs.categoryIndices[index]
 end
 
 --- Returns a job by numeric 1-based index, or nil when out of range.
--- @realm shared
--- @param index Number index.
--- @treturn table|nil
+---@realm shared
+---@param index Number index.
+---@return table|nil
 function Jobs:GetJobByIndex(index)
 	if not isnumber(index) then return nil end
 	return Jobs.indices[index]
@@ -571,63 +571,63 @@ end
 
 --- Alias for @{Jobs:GetJobByIndex}; jobs are the primary entity type
 -- (their index is the `TEAM_*` id, so `GetByIndex` is the common call).
--- @realm shared
--- @param index Number index.
--- @treturn table|nil
+---@realm shared
+---@param index Number index.
+---@return table|nil
 function Jobs:GetByIndex(index)
 	return self:GetJobByIndex(index)
 end
 
 --- Returns true when a faction is registered under the given slug / display name.
--- @realm shared
--- @param id String id or display name.
--- @treturn bool
+---@realm shared
+---@param id String id or display name.
+---@return bool
 function Jobs:FactionExists(id)
 	return self:ResolveFaction(id) ~= nil
 end
 
 --- Returns true when a category is registered under the given slug / display name.
--- @realm shared
--- @param id String id or display name.
--- @treturn bool
+---@realm shared
+---@param id String id or display name.
+---@return bool
 function Jobs:CategoryExists(id)
 	return self:ResolveCategory(id) ~= nil
 end
 
 --- Returns true when a job is registered under the given slug / display name.
--- @realm shared
--- @param id String id or display name.
--- @treturn bool
+---@realm shared
+---@param id String id or display name.
+---@return bool
 function Jobs:JobExists(id)
 	return self:ResolveJob(id) ~= nil
 end
 
 --- Returns the index-ordered array of all registered factions.
--- @realm shared
--- @treturn table
+---@realm shared
+---@return table
 function Jobs:GetAllFactions()
 	return Jobs.factionIndices
 end
 
 --- Returns the index-ordered array of all registered categories.
--- @realm shared
--- @treturn table
+---@realm shared
+---@return table
 function Jobs:GetAllCategories()
 	return Jobs.categoryIndices
 end
 
 --- Returns the index-ordered array of all registered jobs.
--- @realm shared
--- @treturn table
+---@realm shared
+---@return table
 function Jobs:GetAllJobs()
 	return Jobs.indices
 end
 
 --- Resolves max player count for a job. Accepts a job table, index, slug, or name.
 -- A function-valued `max` is called with the job; returns 0 when unavailable.
--- @realm shared
--- @param jobOrID Table|number|string
--- @treturn number
+---@realm shared
+---@param jobOrID Table|number|string
+---@return number
 function Jobs:GetJobMaxPlayerCount(jobOrID)
 	local job = istable(jobOrID) and jobOrID or self:ResolveJob(jobOrID)
 	if not istable(job) then return 0 end
@@ -642,9 +642,9 @@ end
 -- ---------------------------------------------------------------------------
 
 --- Adds a player to a job's `players` table (idempotent).
--- @realm shared
--- @player ply Player to add.
--- @param jobID Number index, slug, or display name.
+---@realm shared
+---@player ply Player to add.
+---@param jobID Number index, slug, or display name.
 function Jobs:AddPlayer(ply, jobID)
 	local job = self:ResolveJob(jobID)
 	if not (job and IsValid(ply)) then return end
@@ -652,9 +652,9 @@ function Jobs:AddPlayer(ply, jobID)
 end
 
 --- Removes a player from a job's `players` table.
--- @realm shared
--- @player ply Player to remove.
--- @param jobID Number index, slug, or display name.
+---@realm shared
+---@player ply Player to remove.
+---@param jobID Number index, slug, or display name.
 function Jobs:RemovePlayer(ply, jobID)
 	local job = self:ResolveJob(jobID)
 	if not (job and IsValid(ply)) then return end
@@ -662,18 +662,18 @@ function Jobs:RemovePlayer(ply, jobID)
 end
 
 --- Returns the live player table for a job.
--- @realm shared
--- @param jobID Number index, slug, or display name.
--- @treturn table
+---@realm shared
+---@param jobID Number index, slug, or display name.
+---@return table
 function Jobs:GetPlayers(jobID)
 	local job = self:ResolveJob(jobID)
 	return job and job.players or {}
 end
 
 --- Returns the number of players currently in a job.
--- @realm shared
--- @param jobID Number index, slug, or display name.
--- @treturn number
+---@realm shared
+---@param jobID Number index, slug, or display name.
+---@return number
 function Jobs:GetJobPlayerCount(jobID)
 	local job = self:ResolveJob(jobID)
 	if not job then return 0 end
@@ -681,9 +681,9 @@ function Jobs:GetJobPlayerCount(jobID)
 end
 
 --- Returns every player across every job in a category.
--- @realm shared
--- @param categoryID Number index, slug, or display name.
--- @treturn table
+---@realm shared
+---@param categoryID Number index, slug, or display name.
+---@return table
 function Jobs:GetPlayersFromCategory(categoryID)
 	local category = self:ResolveCategory(categoryID)
 	if not category then return {} end
@@ -697,9 +697,9 @@ function Jobs:GetPlayersFromCategory(categoryID)
 end
 
 --- Returns every player across every job in a faction.
--- @realm shared
--- @param factionID Number index, slug, or display name.
--- @treturn table
+---@realm shared
+---@param factionID Number index, slug, or display name.
+---@return table
 function Jobs:GetPlayersFromFaction(factionID)
 	local faction = self:ResolveFaction(factionID)
 	if not faction then return {} end
@@ -716,8 +716,8 @@ function Jobs:GetPlayersFromFaction(factionID)
 end
 
 --- Returns every player that belongs to any registered job.
--- @realm shared
--- @treturn table
+---@realm shared
+---@return table
 function Jobs:GetAllPlayers()
 	local out = {}
 	for _, faction in pairs(Jobs.factions) do
@@ -727,8 +727,8 @@ function Jobs:GetAllPlayers()
 end
 
 --- Returns the total count of players belonging to any registered job.
--- @realm shared
--- @treturn number
+---@realm shared
+---@return number
 function Jobs:GetAllPlayersCount()
 	local count = 0
 	for _, faction in pairs(Jobs.factions) do
@@ -738,9 +738,9 @@ function Jobs:GetAllPlayersCount()
 end
 
 --- Returns the total count of players in a category.
--- @realm shared
--- @param categoryID Number index, slug, or display name.
--- @treturn number
+---@realm shared
+---@param categoryID Number index, slug, or display name.
+---@return number
 function Jobs:GetCountOfCategory(categoryID)
 	local category = self:ResolveCategory(categoryID)
 	if not category then return 0 end
@@ -754,9 +754,9 @@ function Jobs:GetCountOfCategory(categoryID)
 end
 
 --- Returns the total count of players in a faction.
--- @realm shared
--- @param factionID Number index, slug, or display name.
--- @treturn number
+---@realm shared
+---@param factionID Number index, slug, or display name.
+---@return number
 function Jobs:GetCountOfFaction(factionID)
 	return #self:GetPlayersFromFaction(factionID)
 end
@@ -766,10 +766,10 @@ end
 -- ---------------------------------------------------------------------------
 
 --- Returns whether the player has a faction whitelist.
--- @realm shared
--- @player ply Player to check.
--- @param factionID Number index, slug, or display name.
--- @treturn bool
+---@realm shared
+---@player ply Player to check.
+---@param factionID Number index, slug, or display name.
+---@return bool
 function Jobs:PlayerHasFactionWhitelist(ply, factionID)
 	if not IsValid(ply) then return false end
 
@@ -793,10 +793,10 @@ end
 -- ---------------------------------------------------------------------------
 
 --- Returns whether a player can see a job in the menu.
--- @realm shared
--- @player ply Player to check.
--- @table job Job table.
--- @treturn bool
+---@realm shared
+---@player ply Player to check.
+---@table job Job table.
+---@return bool
 function Jobs:CanPlayerSeeJob(ply, job)
 	if not (IsValid(ply) and job) then return false end
 
@@ -813,11 +813,11 @@ function Jobs:CanPlayerSeeJob(ply, job)
 end
 
 --- Returns whether a player can become a job, with a reason on failure.
--- @realm shared
--- @param jobID Number index, slug, or display name.
--- @player ply Player to check.
--- @treturn bool
--- @treturn string Empty on success, reason on failure.
+---@realm shared
+---@param jobID Number index, slug, or display name.
+---@player ply Player to check.
+---@return bool
+---@return string Empty on success, reason on failure.
 function Jobs:PlayerCanBecomeJob(jobID, ply)
 	local job = self:ResolveJob(jobID)
 	if not job then return false, "Unknown job" end
@@ -857,9 +857,9 @@ function Jobs:PlayerCanBecomeJob(jobID, ply)
 end
 
 --- Returns whether a job is at capacity and requires a queue.
--- @realm shared
--- @param jobID Number index, slug, or display name.
--- @treturn bool
+---@realm shared
+---@param jobID Number index, slug, or display name.
+---@return bool
 function Jobs:DoesJobHaveQueue(jobID)
 	local job = self:ResolveJob(jobID)
 	if not job then return false end
@@ -876,10 +876,10 @@ end
 -- ---------------------------------------------------------------------------
 
 --- Registers a spawn point for a category.
--- @realm server
--- @param categoryID Number index, slug, or display name.
--- @string name Spawn point name.
--- @table data Fields: `Position` (Vector, array, or `function(ply)`),
+---@realm server
+---@param categoryID Number index, slug, or display name.
+---@string name Spawn point name.
+---@table data Fields: `Position` (Vector, array, or `function(ply)`),
 --   `LoyaltyPoints`, `RegistrationRequired`.
 function Jobs:RegisterSpawnPoint(categoryID, name, data)
 	local category = self:ResolveCategory(categoryID)
@@ -895,18 +895,18 @@ function Jobs:RegisterSpawnPoint(categoryID, name, data)
 end
 
 --- Registers a default spawn point used when the player's category has none.
--- @realm server
--- @string name Spawn point name.
--- @table data Same shape as @{Jobs:RegisterSpawnPoint}.
+---@realm server
+---@string name Spawn point name.
+---@table data Same shape as @{Jobs:RegisterSpawnPoint}.
 function Jobs:RegisterDefaultSpawnPoint(name, data)
 	self.defaultSpawnPoints[name] = table.Merge({ Name = name }, data or {})
 end
 
 --- Returns the spawn-point table for a category, plus whether it was specific.
--- @realm shared
--- @param categoryID Number index, slug, or display name.
--- @treturn table
--- @treturn bool
+---@realm shared
+---@param categoryID Number index, slug, or display name.
+---@return table
+---@return bool
 function Jobs:GetSpawnPoints(categoryID)
 	local category = self:ResolveCategory(categoryID)
 	local key = category and category.uniqueID
@@ -918,21 +918,21 @@ function Jobs:GetSpawnPoints(categoryID)
 end
 
 --- Returns a single spawn-point entry.
--- @realm shared
--- @param categoryID Number index, slug, or display name.
--- @string name Spawn point name.
--- @treturn table|nil
+---@realm shared
+---@param categoryID Number index, slug, or display name.
+---@string name Spawn point name.
+---@return table|nil
 function Jobs:GetSpawnPoint(categoryID, name)
 	local points = self:GetSpawnPoints(categoryID)
 	return points and points[name]
 end
 
 --- Resolves a spawn-point position.
--- @realm shared
--- @player ply Player requesting the spawn.
--- @table spawnPoint Spawn-point entry.
--- @treturn Vector|nil
--- @treturn string|nil
+---@realm shared
+---@player ply Player requesting the spawn.
+---@table spawnPoint Spawn-point entry.
+---@return Vector|nil
+---@return string|nil
 function Jobs:GetSpawnPointPos(ply, spawnPoint)
 	if not spawnPoint or not spawnPoint.Position then return nil end
 
@@ -949,10 +949,10 @@ function Jobs:GetSpawnPointPos(ply, spawnPoint)
 end
 
 --- Returns the best spawn point for a player based on their current category.
--- @realm shared
--- @player ply Player.
--- @treturn Vector|nil
--- @treturn string|nil
+---@realm shared
+---@player ply Player.
+---@return Vector|nil
+---@return string|nil
 function Jobs:GetPlayerSpawnPoint(ply)
 	local job = Jobs.indices[ply:Team()]
 	local category = job and job.category
@@ -974,10 +974,10 @@ end
 -- ---------------------------------------------------------------------------
 
 --- Resolves the playermodel a player should receive for a job.
--- @realm shared
--- @player ply Player to resolve for.
--- @param jobID Number index, slug, or display name. Defaults to the player's job.
--- @treturn table|nil `{ model, skin?, bodygroups? }`
+---@realm shared
+---@player ply Player to resolve for.
+---@param jobID Number index, slug, or display name. Defaults to the player's job.
+---@return table|nil `{ model, skin?, bodygroups? }`
 function Jobs:GetPlayerJobModel(ply, jobID)
 	local job = self:ResolveJob(jobID or (IsValid(ply) and ply:Team()))
 	if not job then return nil end
@@ -1012,8 +1012,8 @@ if SERVER then
 	util.AddNetworkString("Psalm.Jobs.Sync")
 
 	--- Sends the full registry to a client.
-	-- @realm server
-	-- @player ply Target player.
+	---@realm server
+	---@player ply Target player.
 	local function SendJobsToClient(ply)
 	    net.Start("Psalm.Jobs.Sync")
 	    net.WriteTable({
@@ -1098,9 +1098,9 @@ local playerMeta = FindMetaTable("Player")
 do
 	if SERVER then
 		--- Returns a value from the player's persistent data store.
-		-- @realm server
-		-- @param key Data key, or `true` for the whole store.
-		-- @param default Value returned when missing.
+		---@realm server
+		---@param key Data key, or `true` for the whole store.
+		---@param default Value returned when missing.
 		function playerMeta:GetData(key, default)
 			if key == true then return self.psData end
 			local data = self.psData and self.psData[key]
@@ -1109,10 +1109,10 @@ do
 		end
 
 		--- Sets a value in the player's persistent data store and syncs it.
-		-- @realm server
-		-- @param key Data key.
-		-- @param value Value to store.
-		-- @bool[opt=false] bNoNetworking Skip the per-key sync.
+		---@realm server
+		---@param key Data key.
+		---@param value Value to store.
+		---@bool[opt=false] bNoNetworking Skip the per-key sync.
 		function playerMeta:SetData(key, value, bNoNetworking)
 			self.psData = self.psData or {}
 			self.psData[key] = value
@@ -1126,9 +1126,9 @@ do
 		end
 	else
 		--- Returns a value from the player's locally synced data store.
-		-- @realm client
-		-- @param key Data key.
-		-- @param default Value returned when missing.
+		---@realm client
+		---@param key Data key.
+		---@param default Value returned when missing.
 		function playerMeta:GetData(key, default)
 			local data = Psalm.localData and Psalm.localData[key]
 			if data == nil then return default end
@@ -1152,99 +1152,99 @@ end
 -- ---------------------------------------------------------------------------
 
 --- Returns the player's job table, or `nil`.
--- @realm shared
--- @treturn table|nil
+---@realm shared
+---@return table|nil
 function playerMeta:GetJobTable()
 	return Jobs.indices[self:Team()]
 end
 
 --- Alias for @{playerMeta:GetJobTable}.
--- @realm shared
--- @treturn table|nil
+---@realm shared
+---@return table|nil
 function playerMeta:GetJob()
 	return self:GetJobTable()
 end
 
 --- Returns the player's job index, or `-1`.
--- @realm shared
--- @treturn number
+---@realm shared
+---@return number
 function playerMeta:GetJobID()
 	local job = self:GetJobTable()
 	return job and job.index or -1
 end
 
 --- Returns the player's job slug, or `nil`.
--- @realm shared
--- @treturn string|nil
+---@realm shared
+---@return string|nil
 function playerMeta:GetJobUniqueID()
 	local job = self:GetJobTable()
 	return job and job.uniqueID or nil
 end
 
 --- Returns the player's job display name, or `"Unknown"`.
--- @realm shared
--- @treturn string
+---@realm shared
+---@return string
 function playerMeta:GetJobName()
 	local job = self:GetJobTable()
 	return job and job.name or "Unknown"
 end
 
 --- Returns the player's job color.
--- @realm shared
--- @treturn Color
+---@realm shared
+---@return Color
 function playerMeta:GetJobColor()
 	return team.GetColor(self:Team()) or Color(255, 255, 255)
 end
 
 --- Returns the player's job salary, or `0`.
--- @realm shared
--- @treturn number
+---@realm shared
+---@return number
 function playerMeta:GetJobSalary()
 	local job = self:GetJobTable()
 	return job and job.salary or 0
 end
 
 --- Returns the player's category slug, or `nil`.
--- @realm shared
--- @treturn string|nil
+---@realm shared
+---@return string|nil
 function playerMeta:GetJobCategory()
 	local job = self:GetJobTable()
 	return job and job.category or nil
 end
 
 --- Returns the player's category table.
--- @realm shared
--- @treturn table|nil
+---@realm shared
+---@return table|nil
 function playerMeta:GetJobCategoryTable()
 	return Jobs:GetJobCategoryTable(self:Team())
 end
 
 --- Returns the player's faction slug.
--- @realm shared
--- @treturn string|nil
+---@realm shared
+---@return string|nil
 function playerMeta:GetJobFactionID()
 	local faction = Jobs:GetJobFaction(self:Team())
 	return faction and faction.uniqueID or nil
 end
 
 --- Returns the player's faction table.
--- @realm shared
--- @treturn table|nil
+---@realm shared
+---@return table|nil
 function playerMeta:GetJobFaction()
 	return Jobs:GetJobFaction(self:Team())
 end
 
 --- Returns the player's job immunity, or `-1`.
--- @realm shared
--- @treturn number
+---@realm shared
+---@return number
 function playerMeta:GetJobImmunity()
 	local job = self:GetJobTable()
 	return job and job.immunity or -1
 end
 
 --- Returns whether the player has a non-default job.
--- @realm shared
--- @treturn bool
+---@realm shared
+---@return bool
 function playerMeta:IsEmployed()
 	local job = self:GetJobTable()
 	return job ~= nil and not job.isDefault
@@ -1252,9 +1252,9 @@ end
 
 --- Returns the player's level in a category.
 -- When `category` is omitted, uses the player's own category.
--- @realm shared
--- @param category Number index, slug, or display name.
--- @treturn number
+---@realm shared
+---@param category Number index, slug, or display name.
+---@return number
 function playerMeta:GetCategoryLevel(category)
 	local cat = category and Jobs:ResolveCategory(category) or self:GetJobCategoryTable()
 	if not cat then return 1 end
@@ -1265,9 +1265,9 @@ function playerMeta:GetCategoryLevel(category)
 end
 
 --- Returns the player's XP in a category.
--- @realm shared
--- @param category Number index, slug, or display name.
--- @treturn number
+---@realm shared
+---@param category Number index, slug, or display name.
+---@return number
 function playerMeta:GetCategoryXP(category)
 	local cat = category and Jobs:ResolveCategory(category) or self:GetJobCategoryTable()
 	if not cat then return 0 end
@@ -1278,15 +1278,15 @@ function playerMeta:GetCategoryXP(category)
 end
 
 --- Returns the player's loyalty points.
--- @realm shared
--- @treturn number
+---@realm shared
+---@return number
 function playerMeta:GetLoyaltyPoints()
 	return self:GetData("loyaltyPoints", 0) or 0
 end
 
 --- Returns whether the player belongs to a government-style faction.
--- @realm shared
--- @treturn bool
+---@realm shared
+---@return bool
 function playerMeta:IsGovernmentJob()
 	local faction = self:GetJobFaction()
 	return (faction and faction.isGovernment == true)
@@ -1295,11 +1295,11 @@ function playerMeta:IsGovernmentJob()
 end
 
 --- Returns whether the player is in a restricted faction.
--- @realm shared
--- @bool[opt=false] carOnly
--- @bool[opt=false] wepOnly
--- @bool[opt=false] houseOnly
--- @treturn bool
+---@realm shared
+---@bool[opt=false] carOnly
+---@bool[opt=false] wepOnly
+---@bool[opt=false] houseOnly
+---@return bool
 function playerMeta:IsRestrictedJob(carOnly, wepOnly, houseOnly)
 	local faction = self:GetJobFaction()
 	if faction and faction.restricted then return true end
@@ -1308,9 +1308,9 @@ function playerMeta:IsRestrictedJob(carOnly, wepOnly, houseOnly)
 end
 
 --- Returns whether the player belongs to a given category.
--- @realm shared
--- @param categoryID Number index, slug, or display name.
--- @treturn bool
+---@realm shared
+---@param categoryID Number index, slug, or display name.
+---@return bool
 function playerMeta:IsJobCategory(categoryID)
 	local cat = Jobs:ResolveCategory(categoryID)
 	if not cat then return false end
@@ -1318,9 +1318,9 @@ function playerMeta:IsJobCategory(categoryID)
 end
 
 --- Returns whether the player belongs to a given faction.
--- @realm shared
--- @param factionID Number index, slug, or display name.
--- @treturn bool
+---@realm shared
+---@param factionID Number index, slug, or display name.
+---@return bool
 function playerMeta:IsJobFaction(factionID)
 	local faction = Jobs:ResolveFaction(factionID)
 	if not faction then return false end
@@ -1343,9 +1343,9 @@ if CLIENT then
 	end)
 
 	--- Returns whether the local player has a faction whitelist.
-	-- @realm client
-	-- @param factionID Number index, slug, or display name.
-	-- @treturn bool
+	---@realm client
+	---@param factionID Number index, slug, or display name.
+	---@return bool
 	function Jobs:HasWhitelist(factionID)
 		local faction = self:ResolveFaction(factionID)
 		if not faction then return false end
