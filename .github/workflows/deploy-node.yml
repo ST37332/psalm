@@ -1,4 +1,4 @@
-name: Deploy Node.js site to GitHub Pages
+name: Build, test and deploy docs to GitHub Pages
 
 on:
   push:
@@ -24,19 +24,25 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20' # Укажите версию, которая нужна вашему проекту
-          cache: 'npm'       # Кэширует зависимости для ускорения сборки
+          node-version: '20'
+          cache: 'npm'
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Build site
-        run: npm run build # Эта команда должна создавать папку с готовыми файлами
+      - name: Run docs tests
+        run: npm test
+
+      - name: Ensure .nojekyll
+        run: touch docs/.nojekyll
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./dist # Укажите папку, где оказываются файлы после сборки (например, dist, build, out)
+          path: ./docs
 
   deploy:
     environment:
@@ -48,4 +54,3 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-        
