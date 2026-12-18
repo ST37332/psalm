@@ -1,0 +1,10 @@
+{
+  "name": "psalm-docs",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Psalm documentation site and source viewer",
+  "scripts": {
+    "test": "node --test docs/site.spec.cjs",
+    "start": "node docs/server.cjs"
+  }
+}
