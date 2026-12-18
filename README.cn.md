@@ -1,3 +1,5 @@
+**中文** | [English](./README.md) | [日本語](./README.jp.md) | [한국어](./README.kr.md) | [Русский](./README.ru.md)
+
 # Psalm
 
 基于 Lua 的 Garry's Mod 游戏模式框架。基础模式为 `sandbox`。

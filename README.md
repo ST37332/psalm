@@ -1,3 +1,5 @@
+[中文](./README.cn.md) | **English** | [日本語](./README.jp.md) | [한국어](./README.kr.md) | [Русский](./README.ru.md)
+
 # Psalm
 
 A Garry's Mod gamemode framework written in Lua. Base gamemode — `sandbox`.

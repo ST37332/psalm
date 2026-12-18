@@ -1,3 +1,5 @@
+[中文](./README.cn.md) | [English](./README.md) | [日本語](./README.jp.md) | **한국어** | [Русский](./README.ru.md)
+
 # Psalm
 
 Garry's Mod용 Lua 게임모드 프레임워크. 기본 모드는 `sandbox`입니다.

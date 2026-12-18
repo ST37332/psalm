@@ -1,3 +1,5 @@
+[中文](./README.cn.md) | [English](./README.md) | [日本語](./README.jp.md) | [한국어](./README.kr.md) | **Русский**
+
 # Psalm
 
 Lua-фреймворк игрового режима для Garry's Mod. Базовый режим — `sandbox`.
