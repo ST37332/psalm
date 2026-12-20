@@ -87,7 +87,16 @@ function PANEL:AddText(parts)
             end
         elseif ( kind == "Player" ) then
             local color = team.GetColor(value:Team())
-            local safeName = EscapeMarkup(value:GetDisplayName(Psalm._P))
+            local displayName = value:Nick()
+            if ( isfunction(value.GetDisplayName) ) then
+                displayName = value:GetDisplayName(Psalm._P)
+            elseif ( isfunction(value.GetCharacter) ) then
+                local character = value:GetCharacter()
+                if ( istable(character) and isfunction(character.GetName) ) then
+                    displayName = character:GetName()
+                end
+            end
+            local safeName = EscapeMarkup(displayName)
 
             markup = markup .. "<color=" .. color.r .. "," .. color.g .. "," .. color.b .. ">" .. safeName
             rawText = rawText .. safeName
@@ -604,7 +613,7 @@ function PANEL:Paint(width, height)
 end
 
 function PANEL:CycleChannel()
-    if ( !IsValid(self.entry) or !Psalm.chat or !isfunction(Psalm.chat:GetClasses) ) then return end
+    if ( !IsValid(self.entry) or !Psalm.chat or !isfunction(Psalm.chat.GetClasses) ) then return end
 
     local currentID = Psalm.chat:Parse(self.entry:GetText())
     local channels = {}

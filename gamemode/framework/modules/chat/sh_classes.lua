@@ -21,7 +21,17 @@ end
 local function GetSpeakerName(speaker, context)
     if ( !IsValid(speaker) ) then return "[SERVER]" end
 
-    local displayName = speaker:GetDisplayName(nil, context)
+    local displayName = nil
+    if ( isfunction(speaker.GetDisplayName) ) then
+        displayName = speaker:GetDisplayName(nil, context)
+    end
+
+    if ( !isstring(displayName) or displayName == "" ) then
+        local character = isfunction(speaker.GetCharacter) and speaker:GetCharacter() or nil
+        if ( istable(character) and isfunction(character.GetName) ) then
+            displayName = character:GetName()
+        end
+    end
     if ( displayName and displayName != "" ) then
         return EscapeName(displayName)
     end

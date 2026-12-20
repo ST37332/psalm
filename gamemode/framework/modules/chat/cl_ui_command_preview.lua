@@ -1,6 +1,9 @@
 --- Client-side command autocomplete preview for the chatbox. When the text entry starts with a command prefix (`/`, `!`), a compact floating panel docks just outside the chatbox listing matching commands (fuzzy-filtered live as you type) with their arguments and description. Once a command word is committed it expands to show every argument and highlights the one the caret is on. The panel sits outside the chatbox bounds so the recent message log is never covered, and can be docked Top / Right / Bottom (persisted). Data comes from `Psalm.command:GetSuggestions`; the entry panel in `cl_ui_box.lua` drives it through the `Psalm.chatbox` preview API defined at the bottom of this file.
 ---@realm client
 
+Psalm.chatbox = Psalm.chatbox or {}
+Psalm.ui = Psalm.ui or {}
+
 local PREVIEW_DATA_PATH = "psalm/chat_preview.json"
 local ROW_PADDING = 5
 
