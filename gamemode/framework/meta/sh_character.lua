@@ -88,6 +88,7 @@ if SERVER then
                             uniqueID = job.uniqueID,
                             index = job.index,
                             default = job.default == true or job.isDefault == true,
+                            isDefault = job.isDefault == true,
                             models = job.resolvedModels or {{ model = job.model }}
                         }
                     end
@@ -98,6 +99,13 @@ if SERVER then
         end
 
         return result
+    end
+
+    local function sendCreationResult(player, success, message)
+        net.Start('Psalm.Character.Result')
+            net.WriteBool(success)
+            net.WriteString(message or '')
+        net.Send(player)
     end
 
     local function sendCreationMenu(player, message)
@@ -148,13 +156,13 @@ if SERVER then
         local job = faction and findJobForFaction(faction, jobID) or nil
         local modelData = job and job.resolvedModels and job.resolvedModels[modelIndex] or nil
 
-        if not faction or faction.whitelist ~= false or not job or not modelData then
-            sendCreationMenu(player, 'Выбранные данные недоступны.')
+        if not faction or faction.whitelist ~= false or not job or not (job.default or job.isDefault) or not modelData then
+            sendCreationResult(player, false, 'Выбранные данные недоступны.')
             return
         end
 
         if name == '' or #name > 64 or #description > 512 then
-            sendCreationMenu(player, 'Проверьте имя и описание персонажа.')
+            sendCreationResult(player, false, 'Проверьте имя и описание персонажа.')
             return
         end
 
@@ -175,8 +183,6 @@ if SERVER then
         player:SetNWBool('Psalm.CharacterReady', true)
         player:Spawn()
 
-        net.Start('Psalm.Character.Result')
-            net.WriteBool(true)
-        net.Send(player)
+        sendCreationResult(player, true)
     end)
 end

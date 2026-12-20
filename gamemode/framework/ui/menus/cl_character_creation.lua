@@ -1,22 +1,36 @@
-local menu
-local content
+local mainFrame
+local characterFrame
+local creationFrame
+local siteFrame
+
+local showSite
+local showCharacterSlots
+local showFactionSelection
+local showCharacterDetails
+
 local factions = {}
-local activeFaction
+local selectedFaction
 local selectedJob
 local selectedModel = 1
+local creationError
 
 local COLORS = {
-    background = Color(13, 16, 22, 250),
-    panel = Color(22, 27, 36, 245),
-    panelLight = Color(31, 38, 50, 245),
-    white = Color(235, 239, 245),
-    muted = Color(145, 154, 168),
-    accent = Color(91, 145, 255),
-    accentHover = Color(116, 164, 255),
-    danger = Color(220, 92, 92),
+    background = Color(10, 13, 18, 255),
+    panel = Color(18, 23, 31, 250),
+    panelLight = Color(27, 34, 45, 250),
+    panelHover = Color(38, 48, 64, 250),
+    white = Color(238, 241, 246),
+    muted = Color(145, 155, 170),
+    accent = Color(88, 140, 245),
+    accentHover = Color(112, 160, 255),
+    danger = Color(225, 95, 95),
 }
 
-local function rounded(panel, color, radius, outline)
+local function removePanel(panel)
+    if IsValid(panel) then panel:Remove() end
+end
+
+local function drawPanel(panel, color, radius, outline)
     panel.Paint = function(self, width, height)
         Psalm.RX.Draw(radius or 8, 0, 0, width, height, color)
         if outline then
@@ -25,14 +39,13 @@ local function rounded(panel, color, radius, outline)
     end
 end
 
-local function buttonPaint(button, color)
+local function drawButton(button, color)
     button.Paint = function(self, width, height)
-        local fill = self:IsHovered() and COLORS.accentHover or color
-        Psalm.RX.Draw(6, 0, 0, width, height, fill)
+        Psalm.RX.Draw(7, 0, 0, width, height, self:IsHovered() and COLORS.accentHover or color)
     end
 end
 
-local function addText(parent, text, font, color)
+local function makeLabel(parent, text, font, color)
     local label = parent:Add('DLabel')
     label:Dock(TOP)
     label:SetText(text or '')
@@ -42,293 +55,384 @@ local function addText(parent, text, font, color)
     return label
 end
 
-local function addButton(parent, text, callback, color)
+local function makeButton(parent, text, callback, color)
     local button = parent:Add('DButton')
     button:Dock(TOP)
-    button:DockMargin(0, 0, 0, 8)
-    button:SetTall(44)
+    button:DockMargin(0, 0, 0, 10)
+    button:SetTall(52)
     button:SetText(text)
     button:SetFont('DermaDefaultBold')
     button:SetTextColor(COLORS.white)
     button.DoClick = callback
-    buttonPaint(button, color or COLORS.panelLight)
+    drawButton(button, color or COLORS.panelLight)
     return button
 end
 
-local function clearContent()
-    if IsValid(content) then
-        content:Clear()
+local function makeFullscreenFrame(title)
+    local frame = vgui.Create('DFrame')
+    frame:SetSize(ScrW(), ScrH())
+    frame:SetPos(0, 0)
+    frame.OnScreenSizeChanged = function(self)
+        self:SetSize(ScrW(), ScrH())
+        self:SetPos(0, 0)
     end
+    frame:SetTitle(title or 'Psalm')
+    frame:SetDraggable(false)
+    frame:ShowCloseButton(false)
+    frame:SetDeleteOnClose(true)
+    frame:MakePopup()
+    frame.Paint = function(self, width, height)
+        Psalm.RX.Draw(0, 0, 0, width, height, COLORS.background)
+    end
+    return frame
 end
 
-local function closeMenu()
-    if IsValid(menu) then
-        menu:Close()
+local function makeHeader(parent, title, subtitle, backCallback)
+    local header = parent:Add('DPanel')
+    header:Dock(TOP)
+    header:SetTall(100)
+    header:DockMargin(36, 30, 36, 0)
+    drawPanel(header, COLORS.panel, 10)
+
+    if backCallback then
+        local back = header:Add('DButton')
+        back:Dock(LEFT)
+        back:DockMargin(18, 18, 18, 18)
+        back:SetWide(150)
+        back:SetText('Назад')
+        back:SetFont('DermaDefaultBold')
+        back:SetTextColor(COLORS.white)
+        back.DoClick = backCallback
+        drawButton(back, COLORS.panelLight)
     end
-    menu = nil
-    content = nil
+
+    local text = header:Add('DPanel')
+    text:Dock(FILL)
+    text:DockMargin(18, 14, 18, 10)
+    text:SetPaintBackground(false)
+
+    makeLabel(text, title, 'DermaLarge', COLORS.white)
+    local hint = makeLabel(text, subtitle, 'DermaDefault', COLORS.muted)
+    hint:DockMargin(0, 6, 0, 0)
+
+    return header
 end
 
-local function createSiteWindow()
-    if IsValid(menu.siteWindow) then
-        menu.siteWindow:Remove()
-    end
+local function showMainMenu()
+    removePanel(characterFrame)
+    removePanel(creationFrame)
+    removePanel(siteFrame)
+    removePanel(mainFrame)
 
-    local site = vgui.Create('DFrame', menu)
-    menu.siteWindow = site
-    site:SetSize(1100, 700)
-    site:Center()
-    site:SetTitle('Psalm — monohost.ru')
-    site:SetDraggable(true)
-    site:ShowCloseButton(true)
-    site:MakePopup()
-    site.Paint = function(self, width, height)
-        Psalm.RX.Draw(8, 0, 0, width, height, COLORS.background)
-    end
+    mainFrame = makeFullscreenFrame('Psalm')
 
-    local browser = site:Add('DHTML')
+    local content = mainFrame:Add('DPanel')
+    content:SetWide(math.min(720, ScrW() - 80))
+    content:SetTall(math.min(520, ScrH() - 160))
+    content:Center()
+    drawPanel(content, COLORS.panel, 12, Color(62, 82, 120))
+
+    local title = makeLabel(content, 'PSALM', 'DermaLarge', COLORS.accent)
+    title:DockMargin(42, 36, 42, 0)
+
+    local subtitle = makeLabel(content, 'Главное меню', 'DermaDefaultBold', COLORS.white)
+    subtitle:DockMargin(42, 8, 42, 34)
+
+    local buttons = content:Add('DPanel')
+    buttons:Dock(FILL)
+    buttons:DockMargin(42, 0, 42, 38)
+    buttons:SetPaintBackground(false)
+
+    makeButton(buttons, 'Персонажи', function()
+        showCharacterSlots()
+    end)
+
+    makeButton(buttons, 'Сайт', function()
+        showSite()
+    end)
+
+    local disconnect = makeButton(buttons, 'Отключиться', function()
+        RunConsoleCommand('disconnect')
+    end, Color(110, 44, 48))
+    disconnect:Dock(BOTTOM)
+end
+
+showSite = function()
+    removePanel(mainFrame)
+    removePanel(siteFrame)
+
+    siteFrame = makeFullscreenFrame('Psalm — monohost.ru')
+    makeHeader(siteFrame, 'Сайт', 'Официальная страница проекта', showMainMenu)
+
+    local browserPanel = siteFrame:Add('DPanel')
+    browserPanel:Dock(FILL)
+    browserPanel:DockMargin(36, 18, 36, 30)
+    drawPanel(browserPanel, COLORS.panel, 10)
+
+    local browser = browserPanel:Add('DHTML')
     browser:Dock(FILL)
-    browser:DockMargin(8, 32, 8, 8)
+    browser:DockMargin(8, 8, 8, 8)
     browser:OpenURL('https://monohost.ru')
 end
 
-local function createFactionStep()
-    clearContent()
+showCharacterSlots = function()
+    removePanel(mainFrame)
+    removePanel(characterFrame)
 
-    addText(content, 'Персонажи', 'DermaLarge', COLORS.white):DockMargin(0, 0, 0, 8)
-    addText(content, 'Выберите фракцию для нового персонажа.', 'DermaDefault', COLORS.muted):DockMargin(0, 0, 0, 20)
+    characterFrame = makeFullscreenFrame('Psalm — Персонажи')
+    makeHeader(characterFrame, 'Персонажи', 'Выберите слот для нового персонажа.', showMainMenu)
 
-    local list = content:Add('DScrollPanel')
+    local slots = characterFrame:Add('DPanel')
+    slots:SetWide(math.min(1100, ScrW() - 120))
+    slots:SetTall(300)
+    slots:Center()
+    slots:SetPaintBackground(false)
+
+    for index = 1, 3 do
+        local slot = slots:Add('DButton')
+        slot:Dock(LEFT)
+        slot:DockMargin(index == 1 and 0 or 12, 0, 0, 0)
+        slot:SetWide((slots:GetWide() - 24) / 3)
+        slot:SetText('СОЗДАТЬ ПЕРСОНАЖА')
+        slot:SetFont('DermaDefaultBold')
+        slot:SetTextColor(COLORS.white)
+        slot.DoClick = function()
+            showFactionSelection(index)
+        end
+        drawButton(slot, COLORS.panelLight)
+    end
+end
+
+showFactionSelection = function(slotIndex)
+    removePanel(characterFrame)
+    removePanel(creationFrame)
+    selectedFaction = nil
+    selectedModel = 1
+    selectedJob = nil
+    creationError = nil
+
+    creationFrame = makeFullscreenFrame('Psalm — Выбор фракции')
+    makeHeader(creationFrame, 'Выбор фракции', 'Выберите фракцию для персонажа.', function()
+        showCharacterSlots()
+    end)
+
+    local list = creationFrame:Add('DScrollPanel')
     list:Dock(FILL)
-    list:GetVBar():SetWide(6)
+    list:DockMargin(36, 18, 36, 30)
+    list:GetVBar():SetWide(8)
 
     if #factions == 0 then
-        addText(list, 'Нет доступных фракций.', 'DermaLarge', COLORS.danger)
+        local empty = makeLabel(list, 'Нет доступных фракций.', 'DermaLarge', COLORS.danger)
+        empty:DockMargin(12, 20, 12, 0)
         return
     end
 
     for _, faction in ipairs(factions) do
         local card = list:Add('DButton')
         card:Dock(TOP)
-        card:DockMargin(0, 0, 0, 10)
-        card:SetTall(72)
+        card:DockMargin(0, 0, 0, 12)
+        card:SetTall(92)
         card:SetText('')
         card.DoClick = function()
-            activeFaction = faction
-            createDetailsStep()
+            selectedFaction = faction
+            showCharacterDetails(slotIndex)
         end
         card.Paint = function(self, width, height)
             local color = faction.color or COLORS.panelLight
             if self:IsHovered() then
-                color = Color(
-                    math.min(color.r + 18, 255),
-                    math.min(color.g + 18, 255),
-                    math.min(color.b + 18, 255),
-                    color.a or 255
-                )
+                color = Color(math.min(color.r + 15, 255), math.min(color.g + 15, 255), math.min(color.b + 15, 255), color.a or 255)
             end
-            Psalm.RX.Draw(8, 0, 0, width, height, color)
-            Psalm.RX.Draw(8, 0, 0, 5, height, COLORS.accent)
+            Psalm.RX.Draw(9, 0, 0, width, height, color)
+            Psalm.RX.Draw(9, 0, 0, 6, height, COLORS.accent)
         end
 
-        local name = card:Add('DLabel')
-        name:Dock(TOP)
-        name:DockMargin(20, 12, 12, 0)
-        name:SetText(faction.name or faction.uniqueID)
-        name:SetFont('DermaLarge')
-        name:SetTextColor(COLORS.white)
-
-        local description = card:Add('DLabel')
-        description:Dock(TOP)
-        description:DockMargin(20, 2, 12, 0)
-        description:SetText(faction.description or 'Доступная фракция')
-        description:SetTextColor(COLORS.muted)
+        local name = makeLabel(card, faction.name or faction.uniqueID, 'DermaLarge', COLORS.white)
+        name:DockMargin(24, 16, 16, 0)
+        local description = makeLabel(card, faction.description or 'Доступная фракция', 'DermaDefault', COLORS.muted)
+        description:DockMargin(24, 5, 16, 0)
     end
 end
 
-local function getFactionJobs(faction)
-    local jobs = {}
+local function factionJobs(faction)
+    local result = {}
     for _, category in ipairs(faction.categories or {}) do
         for _, job in ipairs(category.jobs or {}) do
-            job.categoryName = category.name
-            jobs[#jobs + 1] = job
+            result[#result + 1] = job
         end
     end
-    return jobs
+    return result
 end
 
-function createDetailsStep()
-    if not IsValid(menu) or not IsValid(content) or not activeFaction then return end
-    clearContent()
-
-    addText(content, activeFaction.name .. ' — персонаж', 'DermaLarge', COLORS.white):DockMargin(0, 0, 0, 14)
-
-    local back = content:Add('DButton')
-    back:Dock(TOP)
-    back:SetTall(28)
-    back:SetText('← Назад к фракциям')
-    back:SetTextColor(COLORS.muted)
-    back.DoClick = createFactionStep
-    buttonPaint(back, COLORS.panel)
-
-    addText(content, 'Имя персонажа', 'DermaDefaultBold', COLORS.white):DockMargin(0, 18, 0, 5)
-    local name = content:Add('DTextEntry')
-    name:Dock(TOP)
-    name:SetTall(34)
-    name:SetPlaceholderText('Введите имя')
-
-    addText(content, 'Описание персонажа', 'DermaDefaultBold', COLORS.white):DockMargin(0, 14, 0, 5)
-    local description = content:Add('DTextEntry')
-    description:Dock(TOP)
-    description:SetTall(80)
-    description:SetMultiline(true)
-    description:SetPlaceholderText('Опишите персонажа')
-
-    addText(content, 'Профессия', 'DermaDefaultBold', COLORS.white):DockMargin(0, 14, 0, 5)
-    local jobs = content:Add('DComboBox')
-    jobs:Dock(TOP)
-    jobs:SetTall(34)
-    jobs:SetValue('Выберите профессию')
-
-    local availableJobs = getFactionJobs(activeFaction)
-    selectedJob = nil
-    for _, job in ipairs(availableJobs) do
-        local index = jobs:AddChoice(job.categoryName .. ' — ' .. job.name, job)
-        if not selectedJob and job.default then
-            selectedJob = job
-            jobs:ChooseOptionID(index)
+local function createModelButton(parent, model, index, onSelect)
+    local button = parent:Add('DButton')
+    button:SetText('')
+    button:SetTall(230)
+    button:SetWide(180)
+    button:SetCursor('hand')
+    button.DoClick = function()
+        onSelect(index, button)
+    end
+    button.Paint = function(self, width, height)
+        local background = self.selected and COLORS.accent or (self:IsHovered() and COLORS.panelHover or COLORS.panelLight)
+        Psalm.RX.Draw(8, 0, 0, width, height, background)
+        if self.selected then
+            Psalm.RX.DrawOutlined(8, 0, 0, width, height, COLORS.white, 2)
         end
     end
 
-    local modelsLabel = addText(content, 'Модель профессии', 'DermaDefaultBold', COLORS.white)
-    modelsLabel:DockMargin(0, 14, 0, 5)
+    local modelPanel = button:Add('DModelPanel')
+    modelPanel:SetMouseInputEnabled(false)
+    modelPanel:Dock(FILL)
+    modelPanel:DockMargin(8, 8, 8, 8)
+    modelPanel:SetModel(model.model or model)
+    modelPanel:SetFOV(48)
+    modelPanel:SetCamPos(Vector(55, 55, 38))
+    modelPanel:SetLookAt(Vector(0, 0, 35))
+    modelPanel.LayoutEntity = function(self, entity)
+        entity:SetAngles(Angle(0, 45, 0))
+        self:RunAnimation()
+    end
 
-    local models = content:Add('DComboBox')
-    models:Dock(TOP)
-    models:SetTall(34)
-    models:SetValue('Сначала выберите профессию')
+    return button
+end
 
-    local function refreshModels(job)
-        models:Clear()
-        selectedModel = 1
-        if not job then
-            models:SetValue('Сначала выберите профессию')
-            return
-        end
+showCharacterDetails = function(slotIndex)
+    if not IsValid(creationFrame) or not selectedFaction then return end
 
-        for index, model in ipairs(job.models or {}) do
-            models:AddChoice(model.model or 'Неизвестная модель', index)
-        end
-        if job.models and job.models[1] then
-            models:SetValue(job.models[1].model)
-        else
-            models:SetValue('Модель не указана')
+    creationError = nil
+    creationFrame:Close()
+    creationFrame = makeFullscreenFrame('Psalm — Создание персонажа')
+    makeHeader(creationFrame, 'Создание персонажа', selectedFaction.name, function()
+        showFactionSelection(slotIndex)
+    end)
+
+    local body = creationFrame:Add('DPanel')
+    body:Dock(FILL)
+    body:DockMargin(36, 18, 36, 30)
+    body:SetPaintBackground(false)
+
+    local form = body:Add('DPanel')
+    form:Dock(LEFT)
+    form:SetWide(math.min(520, ScrW() * 0.38))
+    form:DockMargin(0, 0, 18, 0)
+    drawPanel(form, COLORS.panel, 10)
+
+    local preview = body:Add('DPanel')
+    preview:Dock(FILL)
+    drawPanel(preview, COLORS.panel, 10)
+
+    local nameLabel = makeLabel(form, 'Имя персонажа', 'DermaDefaultBold', COLORS.white)
+    nameLabel:DockMargin(22, 22, 22, 6)
+    local nameEntry = form:Add('DTextEntry')
+    nameEntry:Dock(TOP)
+    nameEntry:DockMargin(22, 0, 22, 0)
+    nameEntry:SetTall(38)
+    nameEntry:SetPlaceholderText('Введите имя')
+
+    local descriptionLabel = makeLabel(form, 'Описание', 'DermaDefaultBold', COLORS.white)
+    descriptionLabel:DockMargin(22, 18, 22, 6)
+    local descriptionEntry = form:Add('DTextEntry')
+    descriptionEntry:Dock(TOP)
+    descriptionEntry:DockMargin(22, 0, 22, 0)
+    descriptionEntry:SetTall(105)
+    descriptionEntry:SetMultiline(true)
+    descriptionEntry:SetPlaceholderText('Краткое описание персонажа')
+
+    local profession = nil
+    for _, job in ipairs(factionJobs(selectedFaction)) do
+        if job.default or job.isDefault then
+            profession = job
+            break
         end
     end
 
-    jobs.OnSelect = function(_, _, _, data)
-        selectedJob = data
-        refreshModels(selectedJob)
-    end
+    creationError = makeLabel(form, '', 'DermaDefault', COLORS.danger)
+    creationError:DockMargin(22, 16, 22, 0)
 
-    models.OnSelect = function(_, _, _, data)
-        selectedModel = tonumber(data) or 1
-    end
-
-    refreshModels(selectedJob)
-
-    local errorLabel = addText(content, '', 'DermaDefault', COLORS.danger)
-    errorLabel:DockMargin(0, 12, 0, 0)
-
-    local submit = content:Add('DButton')
+    local submit = form:Add('DButton')
     submit:Dock(BOTTOM)
-    submit:SetTall(46)
+    submit:DockMargin(22, 12, 22, 22)
+    submit:SetTall(48)
     submit:SetText('Создать персонажа')
     submit:SetTextColor(COLORS.white)
-    buttonPaint(submit, COLORS.accent)
+    submit:SetFont('DermaDefaultBold')
+    drawButton(submit, COLORS.accent)
+
+    local modelGrid = preview:Add('DScrollPanel')
+    modelGrid:Dock(FILL)
+    modelGrid:DockMargin(22, 22, 22, 22)
+    modelGrid:GetVBar():SetWide(8)
+
+    local modelTitle = makeLabel(modelGrid, 'Выберите модель', 'DermaLarge', COLORS.white)
+    modelTitle:DockMargin(0, 0, 0, 16)
+
+    local modelList = modelGrid:Add('DIconLayout')
+    modelList:Dock(TOP)
+    modelList:SetSpaceX(12)
+    modelList:SetSpaceY(12)
+
+    for index, model in ipairs(profession and profession.models or {}) do
+        local button = createModelButton(modelList, model, index, function(selectedIndex, selectedButton)
+            selectedModel = selectedIndex
+            for _, child in ipairs(modelList:GetChildren()) do
+                child.selected = child == selectedButton
+            end
+        end)
+        if index == 1 then
+            button.selected = true
+            selectedModel = 1
+        end
+    end
+
     submit.DoClick = function()
-        if not selectedJob then
-            errorLabel:SetText('Выберите профессию.')
+        if not profession then
+            creationError:SetText('У этой фракции нет профессии с default = true.')
             return
         end
-        if not name:GetValue() or string.Trim(name:GetValue()) == '' then
-            errorLabel:SetText('Введите имя персонажа.')
+        if string.Trim(nameEntry:GetValue() or '') == '' then
+            creationError:SetText('Введите имя персонажа.')
+            return
+        end
+        if not profession.models or not profession.models[selectedModel] then
+            creationError:SetText('Выберите модель персонажа.')
             return
         end
 
         net.Start('Psalm.Character.Create')
-            net.WriteString(activeFaction.uniqueID)
-            net.WriteString(selectedJob.uniqueID)
+            net.WriteString(selectedFaction.uniqueID)
+            net.WriteString(profession.uniqueID)
             net.WriteUInt(selectedModel, 8)
-            net.WriteString(string.Trim(name:GetValue()))
-            net.WriteString(string.Trim(description:GetValue()))
+            net.WriteString(string.Trim(nameEntry:GetValue()))
+            net.WriteString(string.Trim(descriptionEntry:GetValue()))
         net.SendToServer()
     end
-end
-
-local function createMainMenu()
-    if IsValid(menu) then return end
-
-    menu = vgui.Create('DFrame')
-    menu:SetSize(820, 560)
-    menu:Center()
-    menu:SetTitle('Psalm')
-    menu:SetDraggable(false)
-    menu:ShowCloseButton(false)
-    menu:MakePopup()
-    menu.Paint = function(self, width, height)
-        Psalm.RX.Draw(10, 0, 0, width, height, COLORS.background)
-        Psalm.RX.DrawOutlined(10, 0, 0, width, height, Color(80, 105, 150), 1)
-    end
-
-    local navigation = menu:Add('DPanel')
-    navigation:Dock(LEFT)
-    navigation:SetWide(220)
-    navigation:DockMargin(12, 12, 10, 12)
-    rounded(navigation, COLORS.panel)
-
-    local navTitle = addText(navigation, 'PSALM', 'DermaLarge', COLORS.accent)
-    navTitle:DockMargin(18, 20, 18, 28)
-
-    addButton(navigation, 'Персонажи', function()
-        createFactionStep()
-    end, COLORS.panelLight)
-
-    addButton(navigation, 'Сайт', function()
-        createSiteWindow()
-    end, COLORS.panelLight)
-
-    content = menu:Add('DPanel')
-    content:Dock(FILL)
-    content:DockMargin(0, 12, 12, 12)
-    content:SetPaintBackground(false)
-
-    addText(content, 'Добро пожаловать в Psalm', 'DermaLarge', COLORS.white):DockMargin(0, 24, 0, 12)
-    addText(content, 'Выберите раздел, чтобы продолжить.', 'DermaDefault', COLORS.muted):DockMargin(0, 0, 0, 24)
-
-    local welcome = content:Add('DPanel')
-    welcome:Dock(TOP)
-    welcome:SetTall(130)
-    rounded(welcome, COLORS.panel)
-
-    local hint = addText(welcome, 'Создайте персонажа, выберите фракцию, профессию и модель.', 'DermaLarge', COLORS.white)
-    hint:DockMargin(22, 24, 22, 0)
-
-    local subhint = addText(welcome, 'После создания персонаж появится в мире.', 'DermaDefault', COLORS.muted)
-    subhint:DockMargin(22, 8, 22, 0)
 end
 
 net.Receive('Psalm.Character.Open', function()
     local data = net.ReadTable() or {}
     factions = data.factions or {}
-    activeFaction = nil
+    selectedFaction = nil
     selectedJob = nil
     selectedModel = 1
-    createMainMenu()
+    showMainMenu()
 end)
 
 net.Receive('Psalm.Character.Result', function()
-    if net.ReadBool() then
-        closeMenu()
+    local success = net.ReadBool()
+    local message = net.ReadString()
+
+    if success then
+        removePanel(mainFrame)
+        removePanel(characterFrame)
+        removePanel(creationFrame)
+        removePanel(siteFrame)
+        mainFrame = nil
+        characterFrame = nil
+        creationFrame = nil
+        siteFrame = nil
+    elseif IsValid(creationError) then
+        creationError:SetText(message)
+    else
+        chat.AddText(COLORS.danger, message)
     end
 end)
