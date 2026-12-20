@@ -151,6 +151,7 @@ function Psalm.command:Add(name, def)
     def.bSuperAdminOnly  = def.bSuperAdminOnly == true or def.bManagementOnly
     def.bIgnoreImmunity  = def.bIgnoreImmunity == true
     def.category         = def.category or "General"
+    def.consoleCommand   = "psalm_" .. name
 
     local privilege, minAccess, bOwnsPrivilege = ResolvePrivilege(def, name)
     def.privilege = privilege
@@ -193,6 +194,24 @@ function Psalm.command:Add(name, def)
                 self.registry[string.lower(alias)] = def
             end
         end
+    end
+
+    if ( SERVER and isfunction(concommand.Add) ) then
+        local consoleName = def.consoleCommand
+        concommand.Add(consoleName, function(caller, _, args, argString)
+            local rawArgs = isstring(argString) and argString or table.concat(args or {}, " ")
+            local ok, result = Psalm.command:Run(caller, name, rawArgs)
+
+            if ( isstring(result) and result != "" ) then
+                if ( ok ) then
+                    Psalm.command:PrintResult(caller, result)
+                elseif ( IsValid(caller) ) then
+                    caller:ChatPrint(result)
+                else
+                    Psalm.Print:Error(result)
+                end
+            end
+        end, nil, def.description)
     end
 
     hook.Run("OnCommandRegistered", name, def)

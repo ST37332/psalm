@@ -347,7 +347,7 @@ addCommand("groupadd", {
     displayName = "Create Usergroup",
     description = "Create a persistent Psalm usergroup.",
     privilege = PSALM_PRIV_MANAGE_USERGROUPS,
-    arguments = { { name = "id", type = PSALM_TYPE.string }, { name = "name", type = PSALM_TYPE.text }, { name = "inherits", type = PSALM_TYPE.string, optional = true } },
+    arguments = { { name = "id", type = PSALM_TYPE.string }, { name = "name", type = PSALM_TYPE.string }, { name = "inherits", type = PSALM_TYPE.string, optional = true } },
     bIgnoreImmunity = true,
     OnRun = function(_, caller, groupID, name, inherits)
         local ok, result = Admin:CreateGroup(groupID, name, inherits)
@@ -499,31 +499,30 @@ Psalm.Net:Hook("admin.snapshot", function(client)
 end)
 
 Psalm.Net:Hook("admin.group", function(client, action, groupID, value, inherits)
-    if ( !IsValid(client) or !Admin:HasPrivilege(client, PSALM_PRIV_MANAGE_USERGROUPS) ) then return end
-    if ( !isstring(action) or !isstring(groupID) ) then return end
+    if ( !IsValid(client) or !isstring(action) or !isstring(groupID) ) then return end
 
-    groupID = string.lower(string.Trim(groupID))
+    local commandName
+    local args = { string.format("%q", string.lower(string.Trim(groupID))) }
     if ( action == "create" ) then
-        local ok, result = Admin:CreateGroup(groupID, string.Trim(isstring(value) and value or groupID), string.lower(string.Trim(isstring(inherits) and inherits or "user")))
-        if ( !ok ) then return end
-        Admin:Log(client, "groupadd", nil, groupID)
+        commandName = "groupadd"
+        args[#args + 1] = string.format("%q", string.Trim(isstring(value) and value or groupID))
+        args[#args + 1] = string.format("%q", string.lower(string.Trim(isstring(inherits) and inherits or "user")))
     elseif ( action == "allow" or action == "deny" or action == "clear" ) then
-        if ( !isstring(value) or value == "" ) then return end
-        local ok
-        if ( action == "allow" ) then
-            ok = Admin:SetGroupVerdict(groupID, value, true)
-        elseif ( action == "deny" ) then
-            ok = Admin:SetGroupVerdict(groupID, value, false)
-        else
-            ok = Admin:ClearGroupVerdict(groupID, value)
-        end
-        if ( !ok ) then return end
-        Admin:Log(client, "group" .. action, nil, groupID .. ":" .. value)
+        commandName = "group" .. action
+        if ( !isstring(value) or string.Trim(value) == "" ) then return end
+        args[#args + 1] = string.format("%q", string.Trim(value))
     else
         return
     end
 
-    hook.Run("PsalmAdminGroupChanged", client, Admin:GetGroup(groupID))
+    local ok, result = Psalm.command:Run(client, commandName, table.concat(args, " "))
+    if ( !ok ) then
+        if ( isstring(result) and result != "" ) then client:ChatPrint(result) end
+        return
+    end
+
+    if ( isstring(result) and result != "" ) then client:ChatPrint(result) end
+    hook.Run("PsalmAdminGroupChanged", client, Admin:GetGroup(string.lower(string.Trim(groupID))))
     broadcastSnapshot()
 end)
 
@@ -531,36 +530,24 @@ Psalm.Net:Hook("admin.action", function(client, action, steamID64, value)
     if ( !IsValid(client) or !isstring(action) ) then return end
 
     local target = findOnlinePlayer(steamID64)
-    local required = {
-        freeze = "admin.moderation.freeze",
-        unfreeze = "admin.moderation.unfreeze",
-        slay = "admin.moderation.slay",
-        kick = "admin.moderation.kick",
-        setgroup = PSALM_PRIV_ASSIGN_USERGROUPS,
-    }
-    local privilege = required[action]
-    if ( !privilege or !Admin:HasPrivilege(client, privilege) ) then return end
-    if ( !target or !Admin:CanTarget(client, target) ) then return end
+    if ( !IsValid(target) ) then return end
 
-    if ( action == "freeze" ) then
-        target:Freeze(true)
-    elseif ( action == "unfreeze" ) then
-        target:Freeze(false)
-    elseif ( action == "slay" ) then
-        target:Kill()
-    elseif ( action == "kick" ) then
-        target:Kick(string.Trim(isstring(value) and value or "Kicked by an administrator."))
+    local commandArgs = { string.format("%q", target:Nick()) }
+    if ( action == "kick" ) then
+        commandArgs[#commandArgs + 1] = string.format("%q", string.Trim(isstring(value) and value or "Kicked by an administrator."))
     elseif ( action == "setgroup" ) then
-        local groupID = string.lower(string.Trim(isstring(value) and value or ""))
-        local group = Admin:GetGroup(groupID)
-        if ( !group or ( target != client and Admin:GetImmunity(client) <= tonumber(group.immunity or 0) ) ) then return end
-        Admin:Assign(target, groupID)
-        value = groupID
-    else
+        commandArgs[#commandArgs + 1] = string.Trim(isstring(value) and value or "")
+    elseif ( action != "freeze" and action != "unfreeze" and action != "slay" ) then
         return
     end
 
-    Admin:Log(client, action, target, isstring(value) and value or "")
+    local ok, result = Psalm.command:Run(client, action, table.concat(commandArgs, " "))
+    if ( !ok and isstring(result) ) then
+        client:ChatPrint(result)
+        return
+    end
+
+    if ( isstring(result) and result != "" ) then client:ChatPrint(result) end
     hook.Run("PsalmAdminAction", client, action, target, value)
     broadcastSnapshot()
 end)

@@ -477,11 +477,20 @@ AccessorFunc(PANEL, "bActive", "Active", FORCE_BOOL)
 function PANEL:Init()
     self:Align()
 
+    self.header = self:Add("DLabel")
+    self.header:Dock(TOP)
+    self.header:DockMargin(10, 8, 10, 0)
+    self.header:SetTall(16)
+    self.header:SetFont("psalm.chat.command.meta")
+    self.header:SetTextColor(PSALM_COLOR_WHITE_30)
+    self.header:SetText("PSALM  //  CHAT")
+    self.header:SetContentAlignment(4)
+
     self.channelLabel = self:Add("DButton")
     self.channelLabel:Dock(TOP)
-    self.channelLabel:DockMargin(8, 6, 8, 0)
-    self.channelLabel:SetTall(18)
-    self.channelLabel:SetFont("psalm.chat.command.meta")
+    self.channelLabel:DockMargin(8, 2, 8, 0)
+    self.channelLabel:SetTall(22)
+    self.channelLabel:SetFont("psalm.chat.text.bold")
     self.channelLabel:SetTextColor(PSALM_COLOR_WHITE_50)
     self.channelLabel:SetText("CHANNEL  IC")
     self.channelLabel:SetContentAlignment(4)
@@ -492,12 +501,21 @@ function PANEL:Init()
         end
     end
     self.channelLabel.DoClick = function()
-        if ( IsValid(self.entry) ) then self:CycleChannel() end
+        if ( IsValid(self.entry) ) then self:OpenChannelMenu() end
     end
 
     self.scroll = self:Add("Psalm.chatbox.history")
     self.scroll:Dock(FILL)
     self.scroll:DockMargin(8, 8, 8, 44)
+
+    self.footer = self:Add("DLabel")
+    self.footer:Dock(BOTTOM)
+    self.footer:DockMargin(10, 0, 10, 7)
+    self.footer:SetTall(14)
+    self.footer:SetFont("psalm.chat.command.meta")
+    self.footer:SetTextColor(PSALM_COLOR_WHITE_30)
+    self.footer:SetText("ENTER  SEND     TAB  COMPLETE     ↑↓  HISTORY     CLICK CHANNEL  SWITCH")
+    self.footer:SetContentAlignment(4)
 
     self.bActive = false
     self.lastY = 0
@@ -610,6 +628,33 @@ function PANEL:Paint(width, height)
 
     PAINT_GRAY_DARKER.a = 50 * self.currentAlpha
     Psalm.RX.Draw(4, 0, 0, width, height, PAINT_GRAY_DARKER)
+
+    surface.SetDrawColor(255, 255, 255, 18 * self.currentAlpha)
+    surface.DrawRect(8, 34, width - 16, 1)
+    surface.DrawRect(8, height - 31, width - 16, 1)
+end
+
+function PANEL:OpenChannelMenu()
+    if ( !IsValid(self.entry) or !Psalm.chat or !isfunction(Psalm.chat.GetClasses) ) then return end
+
+    local menu = DermaMenu()
+    local currentID = Psalm.chat:Parse(self.entry:GetText())
+    for _, class in ipairs(Psalm.chat:GetClasses()) do
+        local prefix = Psalm.chat:GetPrefix(class.uniqueID)
+        if ( !prefix ) then continue end
+
+        local option = menu:AddOption((class.displayName or class.uniqueID) .. "  [" .. prefix .. "]", function()
+            local _, remainder = Psalm.chat:Parse(self.entry:GetText())
+            local text = class.uniqueID == "ic" and remainder or prefix .. " " .. remainder
+            self.entry:SetText(text)
+            self.entry:SetCaretPos(#text)
+            self.entry:OnTextChanged()
+        end)
+        option:SetTextColor(class.color or PSALM_COLOR_WHITE)
+        if ( class.uniqueID == currentID ) then option:SetIcon("icon16/accept.png") end
+    end
+
+    menu:Open()
 end
 
 function PANEL:CycleChannel()

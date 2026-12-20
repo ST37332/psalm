@@ -99,7 +99,13 @@ function PANEL:PaintUsage(x, y)
     surface.DrawText("/" .. def.name)
 
     local nameW = surface.GetTextSize("/" .. def.name)
-    local cursorX = x + nameW
+    surface.SetFont("psalm.chat.command.meta")
+    surface.SetTextColor(PSALM_COLOR_WHITE_30)
+    surface.SetTextPos(x + nameW + 10, y + 2)
+    surface.DrawText("psalm_" .. def.name)
+
+    local aliasW = surface.GetTextSize("psalm_" .. def.name)
+    local cursorX = x + nameW + 10 + aliasW
 
     if ( !istable(def.arguments) ) then return end
 
