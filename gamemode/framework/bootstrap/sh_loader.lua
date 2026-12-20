@@ -272,13 +272,35 @@ function Loader:HasLuaFiles(path)
     return false
 end
 
+local FILE_PRIORITIES = {
+    ['sh_schema.lua'] = -100,
+    ['sh_class.lua'] = -90,
+    ['sh_color.lua'] = -80,
+    ['sh_print.lua'] = -70,
+    ['sh_validation.lua'] = -60,
+    ['sh_json.lua'] = -50,
+    ['sh_net.lua'] = -40,
+}
+
+local function sortLoadFiles(files)
+    table.sort(files or {}, function(left, right)
+        local leftPriority = FILE_PRIORITIES[left] or 0
+        local rightPriority = FILE_PRIORITIES[right] or 0
+        if leftPriority ~= rightPriority then
+            return leftPriority < rightPriority
+        end
+        return left < right
+    end)
+    return files or {}
+end
+
 function Loader:_loadDirectory(path, luaRoot, excluded, realm)
     if self:IsExcluded(path) then return 0 end
 
     local resolved = self:Resolve(path, luaRoot)
     if not resolved then return 0 end
 
-    local files = sortNames(file.Find(resolved .. '/*.lua', 'LUA'))
+    local files = sortLoadFiles(file.Find(resolved .. '/*.lua', 'LUA'))
     local loaded = 0
     for _, name in ipairs(files) do
         if not (excluded and excluded[name]) and not self:IsExcluded(resolved .. '/' .. name) then
