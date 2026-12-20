@@ -46,7 +46,6 @@ local function giveCharacterLoadout(client)
         end
     end
 
-    client:SetHandsModel(HANDS_MODEL)
     client:SelectWeapon(HANDS_WEAPON)
     client:SetWeaponRaised(true)
 end
