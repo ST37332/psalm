@@ -68,29 +68,45 @@ local function loadBootstrapFiles()
     return Psalm.Loader:Include(frameworkPath('sh_manifest.lua'), 'shared', true)
 end
 
+local function hasSchema()
+    if CLIENT then
+        return Psalm.Loader:Exists('schema/sh_schema.lua')
+    end
+
+    return Psalm.Loader:Exists('schema/config') and Psalm.Loader:Exists('schema/sh_schema.lua')
+end
+
 local function runManifest(manifest)
     assert(type(manifest) == 'table', 'Psalm bootstrap manifest must return a table')
 
+    local schemaAvailable = hasSchema()
+    Psalm.Schema = Psalm.Schema or {}
+    Psalm.Schema.Available = schemaAvailable
+    Psalm.Schema.TestMode = not schemaAvailable
+
     for _, stage in ipairs(manifest) do
         assert(type(stage) == 'table', 'Psalm bootstrap stage must be a table')
-        markStage(stage)
 
-        for _, directory in ipairs(stage.directories or {}) do
-            if stage.recursive == false then
-                Psalm.Loader:Directory(directory, false, stage.exclude, stage.realm)
-            else
-                Psalm.Loader:Tree(directory, stage.exclude, stage.realm)
+        if not stage.schema or schemaAvailable then
+            markStage(stage)
+
+            for _, directory in ipairs(stage.directories or {}) do
+                if stage.recursive == false then
+                    Psalm.Loader:Directory(directory, false, stage.exclude, stage.realm)
+                else
+                    Psalm.Loader:Tree(directory, stage.exclude, stage.realm)
+                end
             end
-        end
 
-        for _, entry in ipairs(stage.files or {}) do
-            local path = type(entry) == 'table' and (entry.path or entry[1]) or entry
-            local realm = (type(entry) == 'table' and entry.realm) or stage.realm
-            Psalm.Loader:Include(path, realm)
-        end
+            for _, entry in ipairs(stage.files or {}) do
+                local path = type(entry) == 'table' and (entry.path or entry[1]) or entry
+                local realm = (type(entry) == 'table' and entry.realm) or stage.realm
+                Psalm.Loader:Include(path, realm)
+            end
 
-        if stage.run then
-            stage.run()
+            if stage.run then
+                stage.run()
+            end
         end
     end
 end

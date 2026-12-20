@@ -38,7 +38,16 @@ return {
         }
     },
     {
+        name = 'schema entrypoint',
+        schema = true,
+        realm = 'shared',
+        files = {
+            'schema/sh_schema.lua'
+        }
+    },
+    {
         name = 'schema configuration',
+        schema = true,
         recursive = false,
         directories = {
             'schema/config'
@@ -65,6 +74,7 @@ return {
     },
     {
         name = 'schema addons',
+        schema = true,
         run = function()
             Psalm.Addons:LoadAll()
             checkErrors('Psalm addons', Psalm.Addons.errors)
