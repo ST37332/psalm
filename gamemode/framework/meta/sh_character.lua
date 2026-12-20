@@ -89,7 +89,7 @@ if SERVER then
                             index = job.index,
                             default = job.default == true or job.isDefault == true,
                             isDefault = job.isDefault == true,
-                            models = job.resolvedModels or {{ model = job.model }}
+                            models = Psalm.Jobs:GetModels(job)
                         }
                     end
                 end
@@ -154,7 +154,8 @@ if SERVER then
         local description = string.Trim(net.ReadString())
         local faction = findFaction(factionID)
         local job = faction and findJobForFaction(faction, jobID) or nil
-        local modelData = job and job.resolvedModels and job.resolvedModels[modelIndex] or nil
+        local models = job and Psalm.Jobs:GetModels(job) or {}
+        local modelData = models[modelIndex]
 
         if not faction or faction.whitelist ~= false or not job or not (job.default or job.isDefault) or not modelData then
             sendCreationResult(player, false, 'Выбранные данные недоступны.')

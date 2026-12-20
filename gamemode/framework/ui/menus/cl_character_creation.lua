@@ -371,7 +371,12 @@ showCharacterDetails = function(slotIndex)
     modelList:SetSpaceX(12)
     modelList:SetSpaceY(12)
 
-    for index, model in ipairs(profession and profession.models or {}) do
+    local professionModels = {}
+    if profession and Psalm.Jobs and isfunction(Psalm.Jobs.GetModels) then
+        professionModels = Psalm.Jobs:GetModels(profession)
+    end
+
+    for index, model in ipairs(professionModels) do
         local button = createModelButton(modelList, model, index, function(selectedIndex, selectedButton)
             selectedModel = selectedIndex
             for _, child in ipairs(modelList:GetChildren()) do
@@ -393,7 +398,7 @@ showCharacterDetails = function(slotIndex)
             creationError:SetText('Введите имя персонажа.')
             return
         end
-        if not profession.models or not profession.models[selectedModel] then
+        if not professionModels[selectedModel] then
             creationError:SetText('Выберите модель персонажа.')
             return
         end

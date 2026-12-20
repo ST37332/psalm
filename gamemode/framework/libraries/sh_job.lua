@@ -319,6 +319,7 @@ function Jobs:Register(name, data)
 	job.name     = name
 	job.uniqueID = uniqueID
 	job.index    = index
+	job.hasExplicitModels = data.models ~= nil or data.model ~= nil
 
 	-- Resolve hierarchy. Category wins; faction is derived from it.
 	local category = nil
@@ -984,6 +985,47 @@ end
 -- Model resolution
 -- ---------------------------------------------------------------------------
 
+--- Returns every playermodel registered for a job.
+---@realm shared
+---@param jobID Number index, slug, display name, or job table.
+---@return table models Array of `{ model, skin?, bodygroups? }` entries.
+function Jobs:GetModels(jobID)
+	local job = self:ResolveJob(jobID)
+	if not job then return {} end
+
+	local source = job.models
+	if not istable(source) or #source == 0 then
+		if not job.hasExplicitModels then
+			source = self.DefaultModels
+		else
+			source = job.resolvedModels
+		end
+	end
+
+	if not istable(source) or #source == 0 then
+		if isstring(job.model) and job.model ~= "" then
+			return { { model = job.model } }
+		end
+
+		return {}
+	end
+
+	local models = {}
+	for _, entry in ipairs(source) do
+		if isstring(entry) and entry ~= "" then
+			models[#models + 1] = { model = entry }
+		elseif istable(entry) and isstring(entry.model) and entry.model ~= "" then
+			models[#models + 1] = {
+				model = entry.model,
+				skin = entry.skin,
+				bodygroups = entry.bodygroups
+			}
+		end
+	end
+
+	return models
+end
+
 --- Resolves the playermodel a player should receive for a job.
 ---@realm shared
 ---@player ply Player to resolve for.
@@ -1007,12 +1049,12 @@ function Jobs:GetPlayerJobModel(ply, jobID)
 		end
 	end
 
-	if job.resolvedModels and #job.resolvedModels > 0 then
-		return table.Random(job.resolvedModels)
+	local models = self:GetModels(job)
+	if #models > 0 then
+		return table.Random(models)
 	end
 
-	if job.model then return { model = job.model } end
-	return table.Random(self.DefaultModels)
+	return nil
 end
 
 -- ---------------------------------------------------------------------------
