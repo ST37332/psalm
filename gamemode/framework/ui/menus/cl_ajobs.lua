@@ -1,5 +1,12 @@
 local FRAME_W, FRAME_H = 1000, 660
 
+local function monochrome(color, minimum, maximum)
+    color = color or Color(150, 150, 150)
+    local value = math.floor((color.r * 0.299) + (color.g * 0.587) + (color.b * 0.114))
+    value = math.Clamp(value, minimum or 45, maximum or 190)
+    return Color(value, value, value, color.a or 255)
+end
+
 local function fmtMax(job)
     local m = job.max
     if isfunction(m) then
@@ -23,7 +30,7 @@ local function createJobRow(parent, job)
     row:SetTall(52)
     row.Paint = function(self, w, h)
         draw.RoundedBox(4, 0, 0, w, h, Color(38, 38, 44))
-        draw.RoundedBox(4, 0, 0, 6, h, job.color or Color(150, 150, 150))
+        draw.RoundedBox(4, 0, 0, 6, h, monochrome(job.color))
     end
 
     -- Название + ID
@@ -105,7 +112,7 @@ local function createSectionHeader(parent, title, color, count)
     header:SetTall(30)
     header.Paint = function(self, w, h)
         draw.RoundedBox(4, 0, 0, w, h, Color(52, 52, 60))
-        draw.RoundedBox(0, 0, 0, 4, h, color or Color(100, 100, 100))
+        draw.RoundedBox(0, 0, 0, 4, h, monochrome(color))
     end
 
     local lbl = header:Add("DLabel")
@@ -188,7 +195,7 @@ local function createFactionTabButton(parent, faction, onClick, getActiveID)
             bg = Color(42, 42, 48)
         end
         draw.RoundedBox(4, 0, 0, w, h, bg)
-        draw.RoundedBox(4, 0, 0, 4, h, faction.color or Color(150, 150, 150))
+        draw.RoundedBox(4, 0, 0, 4, h, monochrome(faction.color))
     end
     btn.DoClick = onClick
 
@@ -261,7 +268,7 @@ local function buildFrame()
         header:DockMargin(4, 4, 4, 0)
         header.Paint = function(self, w, h)
             draw.RoundedBox(4, 0, 0, w, h, Color(44, 44, 52))
-            draw.RoundedBox(0, 0, 0, 6, h, faction.color or Color(150, 150, 150))
+            draw.RoundedBox(0, 0, 0, 6, h, monochrome(faction.color))
         end
 
         local nameLbl = header:Add("DLabel")

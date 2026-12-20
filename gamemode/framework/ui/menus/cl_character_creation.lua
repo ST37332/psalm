@@ -15,16 +15,24 @@ local selectedModel = 1
 local creationError
 
 local COLORS = {
-    background = Color(10, 13, 18, 255),
-    panel = Color(18, 23, 31, 250),
-    panelLight = Color(27, 34, 45, 250),
-    panelHover = Color(38, 48, 64, 250),
-    white = Color(238, 241, 246),
-    muted = Color(145, 155, 170),
-    accent = Color(88, 140, 245),
-    accentHover = Color(112, 160, 255),
-    danger = Color(225, 95, 95),
+    background = Color(8, 8, 8, 255),
+    panel = Color(18, 18, 18, 250),
+    panelLight = Color(30, 30, 30, 250),
+    panelHover = Color(48, 48, 48, 250),
+    white = Color(238, 238, 238),
+    muted = Color(145, 145, 145),
+    accent = Color(190, 190, 190),
+    accentHover = Color(225, 225, 225),
+    danger = Color(210, 145, 145),
+    line = Color(82, 82, 82, 255),
 }
+
+local function monochrome(color)
+    if ( !color ) then return COLORS.panelLight end
+    local value = math.floor((color.r * 0.299) + (color.g * 0.587) + (color.b * 0.114))
+    value = math.Clamp(value, 34, 170)
+    return Color(value, value, value, color.a or 255)
+end
 
 local function removePanel(panel)
     if IsValid(panel) then panel:Remove() end
@@ -83,6 +91,8 @@ local function makeFullscreenFrame(title)
     frame:MakePopup()
     frame.Paint = function(self, width, height)
         Psalm.RX.Draw(0, 0, 0, width, height, COLORS.background)
+        surface.SetDrawColor(COLORS.line)
+        surface.DrawRect(0, 0, width, 2)
     end
     return frame
 end
@@ -130,7 +140,7 @@ local function showMainMenu()
     content:SetWide(math.min(720, ScrW() - 80))
     content:SetTall(math.min(520, ScrH() - 160))
     content:Center()
-    drawPanel(content, COLORS.panel, 12, Color(62, 82, 120))
+    drawPanel(content, COLORS.panel, 12, COLORS.line)
 
     local title = makeLabel(content, 'PSALM', 'DermaLarge', COLORS.accent)
     title:DockMargin(42, 36, 42, 0)
@@ -153,7 +163,7 @@ local function showMainMenu()
 
     local disconnect = makeButton(buttons, 'Отключиться', function()
         RunConsoleCommand('disconnect')
-    end, Color(110, 44, 48))
+    end, Color(62, 62, 62))
     disconnect:Dock(BOTTOM)
 end
 
@@ -238,7 +248,7 @@ showFactionSelection = function(slotIndex)
             showCharacterDetails(slotIndex)
         end
         card.Paint = function(self, width, height)
-            local color = faction.color or COLORS.panelLight
+            local color = monochrome(faction.color)
             if self:IsHovered() then
                 color = Color(math.min(color.r + 15, 255), math.min(color.g + 15, 255), math.min(color.b + 15, 255), color.a or 255)
             end

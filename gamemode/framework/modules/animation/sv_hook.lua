@@ -26,8 +26,49 @@ local function detectHoldTypeChange(client)
     Psalm.animation:RefreshActiveTable(client)
 end
 
+local HANDS_WEAPON = "weapon_psalm_hands"
+local HANDS_MODEL = "models/weapons/c_arms_citizen.mdl"
+
+local function giveCharacterLoadout(client)
+    if ( !Psalm.Util:IsValidPlayer(client) or !client:GetCharacter() ) then return end
+
+    if ( !client:HasWeapon(HANDS_WEAPON) ) then
+        client:Give(HANDS_WEAPON)
+    end
+
+    if ( client:IsAdmin() ) then
+        if ( !client:HasWeapon("weapon_physgun") ) then
+            client:Give("weapon_physgun")
+        end
+
+        if ( !client:HasWeapon("gmod_tool") ) then
+            client:Give("gmod_tool")
+        end
+    end
+
+    client:SetHandsModel(HANDS_MODEL)
+    client:SelectWeapon(HANDS_WEAPON)
+    client:SetWeaponRaised(true)
+end
+
+hook.Add("PlayerSetHandsModel", "psalm.animation.PlayerSetHandsModel", function(client, hands)
+    if ( IsValid(hands) ) then
+        hands:SetModel(HANDS_MODEL)
+    end
+end)
+
+hook.Add("PlayerLoadout", "psalm.animation.CharacterLoadout", function(client)
+    timer.Simple(0, function()
+        if ( IsValid(client) ) then
+            giveCharacterLoadout(client)
+        end
+    end)
+end)
+
 hook.Add("PlayerSpawn", "psalm.animation.PlayerSpawn", function(client)
     timer.Simple(0, function()
+        if ( !IsValid(client) ) then return end
+        giveCharacterLoadout(client)
         refresh(client)
     end)
 end)

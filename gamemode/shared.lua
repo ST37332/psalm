@@ -1,5 +1,5 @@
 GM.Name = 'Psalm'
-GM.ThemeColor = Color( 225, 225, 225 )
+GM.ThemeColor = Color( 180, 180, 180 )
 
 if SERVER then AddCSLuaFile('framework/bootstrap/sh_boot.lua') end
 include('framework/bootstrap/sh_boot.lua')

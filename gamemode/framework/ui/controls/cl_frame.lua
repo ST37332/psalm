@@ -40,7 +40,7 @@ end
 -- SAFE COLOR HELPERS
 ----------------------------------------------------------------
 
-local DEFAULT_THEME   = Color(0, 150, 255)
+local DEFAULT_THEME   = Color(180, 180, 180)
 local DEFAULT_DIMGRAY = Color(105, 105, 105)
 
 -- Приводит что угодно к Color, либо возвращает fallback.
