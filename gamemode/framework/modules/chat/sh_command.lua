@@ -53,8 +53,17 @@ end
 local function FindCharacter(needle)
     if ( !isstring(needle) or needle == "" ) then return nil, {} end
 
-    local lower   = string.lower(needle)
+    local lower = string.lower(string.Trim(needle))
     local matches = {}
+
+    local function scoreName(name)
+        name = string.lower(tostring(name or ""))
+        if ( name == lower ) then return 1000 end
+        if ( string.StartWith(name, lower) ) then return 800 end
+        if ( string.find(name, lower, 1, true) ) then return 600 end
+        return 0
+    end
+
     for _, client in player.Iterator() do
         if ( !IsValid(client) ) then continue end
 
@@ -62,17 +71,19 @@ local function FindCharacter(needle)
         if ( !istable(character) or !isfunction(character.GetName) ) then continue end
 
         local name = character:GetName() or ""
-        if ( string.lower(name) == lower ) then
-            return character, { name }
-        end
-
-        if ( string.find(string.lower(name), lower, 1, true) ) then
-            matches[#matches + 1] = character
+        local score = scoreName(name)
+        if ( score > 0 ) then
+            matches[#matches + 1] = { character = character, score = score, name = name }
         end
     end
 
-    if ( #matches == 1 ) then
-        return matches[1], { matches[1]:GetName() }
+    table.sort(matches, function(a, b)
+        if ( a.score != b.score ) then return a.score > b.score end
+        return string.lower(a.name) < string.lower(b.name)
+    end)
+
+    if ( #matches == 1 or ( #matches > 1 and matches[1].score > matches[2].score ) ) then
+        return matches[1].character, { matches[1].name }
     end
 
     if ( #matches == 0 ) then
@@ -84,8 +95,8 @@ local function FindCharacter(needle)
     end
 
     local names = {}
-    for i = 1, #matches do
-        names[i] = matches[i]:GetName() or "<unnamed>"
+    for i = 1, math.min(#matches, 8) do
+        names[i] = matches[i].name or "<unnamed>"
     end
 
     return nil, names

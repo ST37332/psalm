@@ -63,14 +63,16 @@ function Util:FindPlayer(needle)
     needle = string.Trim(needle)
     if ( needle == "" ) then return nil, {} end
 
-    --- A person's two names, collapsed when they are the same, so an ambiguity list reads usefully.
+    --- A person's names, collapsed when they are the same, so an ambiguity list reads usefully.
     ---@param target Player
     ---@return string label
     local function label(target)
-        local character = target:GetName()
-        local steamName = target:SteamName()
+        local character = isfunction(target.GetName) and target:GetName() or target:Nick()
+        local steamName = isfunction(target.SteamName) and target:SteamName() or target:Nick()
+        character = tostring(character or "Unknown")
+        steamName = tostring(steamName or "Unknown")
 
-        return character == steamName and character or ( character .. " (" .. steamName .. ")" )
+        return character == steamName and character or ( character .. " (Steam: " .. steamName .. ")" )
     end
 
     local steamID64 = self:ParseSteamID(needle)
@@ -84,31 +86,63 @@ function Util:FindPlayer(needle)
         return nil, {}
     end
 
+    -- Search all names together. A query may contain only part of a name, or several
+    -- words from an RP/Steam name in any order. Scores keep common short fragments
+    -- useful while refusing ties that could target the wrong player.
     local lower = string.lower(needle)
+    local queryWords = {}
+    for word in string.gmatch(lower, "%S+") do queryWords[#queryWords + 1] = word end
     local matches = {}
+
+    local function scoreName(name)
+        if ( !isstring(name) or name == "" ) then return 0 end
+        name = string.lower(name)
+
+        if ( name == lower ) then return 1000 end
+        if ( string.StartWith(name, lower) ) then return 800 end
+        if ( string.find(name, lower, 1, true) ) then return 600 end
+
+        local score = 0
+        for _, word in ipairs(queryWords) do
+            if ( string.find(name, word, 1, true) ) then
+                score = score + ( string.StartWith(name, word) and 180 or 120 )
+            else
+                return 0
+            end
+        end
+
+        return score
+    end
 
     for _, target in player.Iterator() do
         if ( !IsValid(target) ) then continue end
 
-        local character = string.lower(target:GetName())
-        local steamName = string.lower(target:SteamName())
-        local apparentName = target:GetApparentName(target)
-        apparentName = apparentName != nil and apparentName != "" and string.lower(apparentName) or nil
+        local character = isfunction(target.GetName) and tostring(target:GetName() or "") or ""
+        local steamName = isfunction(target.SteamName) and tostring(target:SteamName() or "") or tostring(target:Nick() or "")
+        local apparentName = isfunction(target.GetApparentName) and target:GetApparentName(target) or nil
+        local score = math.max(scoreName(character), scoreName(steamName), scoreName(apparentName))
 
-        if ( character == lower or steamName == lower or (apparentName and apparentName == lower) ) then return target, { label(target) } end
-
-        if ( string.find(character, lower, 1, true) or string.find(steamName, lower, 1, true) or (apparentName and string.find(apparentName, lower, 1, true)) ) then
-            matches[#matches + 1] = target
+        if ( score > 0 ) then
+            matches[#matches + 1] = { target = target, score = score, label = label(target) }
         end
     end
 
-    if ( #matches == 1 ) then return matches[1], { label(matches[1]) } end
+    table.sort(matches, function(a, b)
+        if ( a.score != b.score ) then return a.score > b.score end
+        return string.lower(a.label) < string.lower(b.label)
+    end)
 
-    local labels = {}
-    for i = 1, #matches do
-        labels[i] = label(matches[i])
+    if ( #matches == 0 ) then return nil, {} end
+    if ( #matches == 1 ) then return matches[1].target, { matches[1].label } end
+
+    -- A clearly stronger match is safe to use. Equal scores remain ambiguous so
+    -- an admin command cannot act on the wrong player by accident.
+    if ( matches[1].score > matches[2].score ) then
+        return matches[1].target, { matches[1].label }
     end
 
+    local labels = {}
+    for i = 1, math.min(#matches, 8) do labels[i] = matches[i].label end
     return nil, labels
 end
 
