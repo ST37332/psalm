@@ -6,6 +6,19 @@ Global = Global or {}
 
 local PLAYER = FindMetaTable("Player")
 
+function PLAYER:GetCharacter()
+    local data = self:GetTable()
+    return data.Psalm and data.Psalm.Character or nil
+end
+
+function PLAYER:SetCharacter(character)
+    local data = self:GetTable()
+    data.Psalm = data.Psalm or {}
+    data.Psalm.Character = character
+    hook.Run("OnCharacterSet", self, character)
+    return character
+end
+
 PLAYER.SteamName = PLAYER.Nick
 
 
