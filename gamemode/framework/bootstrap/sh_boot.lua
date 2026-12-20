@@ -80,9 +80,9 @@ local function runManifest(manifest)
     assert(type(manifest) == 'table', 'Psalm bootstrap manifest must return a table')
 
     local schemaAvailable = hasSchema()
-    Psalm.Schema = Psalm.Schema or {}
-    Psalm.Schema.Available = schemaAvailable
-    Psalm.Schema.TestMode = not schemaAvailable
+    SCHEMA = SCHEMA or {}
+    SCHEMA.Available = schemaAvailable
+    SCHEMA.TestMode = not schemaAvailable
 
     for _, stage in ipairs(manifest) do
         assert(type(stage) == 'table', 'Psalm bootstrap stage must be a table')
