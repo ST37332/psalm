@@ -567,7 +567,7 @@ function PANEL:Paint(width, height)
     Psalm.RX.Draw(4, 0, 0, width, height, PAINT_BLACK)
 
     PAINT_WHITE.a = 100 * self.currentAlpha
-    Psalm.RX.DrawMaterial(4, -(width / 3), -(height / 3), width * 3, height * 3, PAINT_WHITE, PSALM_MATERIAL_GRADIENT_RADIAL)
+    Psalm.RX.DrawMaterial(4, -(width / 3), -(height / 3), width * 3, height * 3, PAINT_WHITE, Material("marauth/ui/vignette_cinematic.png"))
 
     Psalm.RX.DrawOutlined(4, 0, 0, width, height, PAINT_BLACK, 2)
 
