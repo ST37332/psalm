@@ -162,7 +162,7 @@ function Jobs:RegisterFaction(name, data)
 
 	local uniqueID = slugify(data.uniqueID or name)
 	if Jobs.factions[uniqueID] then
-		ErrorNoHalt("Psalm.Jobs: faction '" .. name .. "' (" .. uniqueID .. ") already registered\n")
+		Psalm.Print:Warning("Psalm.Jobs: faction '" .. name .. "' (" .. uniqueID .. ") already registered")
 		return Jobs.factions[uniqueID].index
 	end
 
@@ -219,7 +219,7 @@ function Jobs:RegisterCategory(name, data)
 
 	local uniqueID = slugify(data.uniqueID or name)
 	if Jobs.categories[uniqueID] then
-		ErrorNoHalt("Psalm.Jobs: category '" .. name .. "' (" .. uniqueID .. ") already registered\n")
+		Psalm.Print:Warning("Psalm.Jobs: category '" .. name .. "' (" .. uniqueID .. ") already registered")
 		return Jobs.categories[uniqueID].index
 	end
 
@@ -280,7 +280,7 @@ function Jobs:Register(name, data)
 
 	local uniqueID = slugify(data.uniqueID or name)
 	if Jobs.teams[uniqueID] then
-		ErrorNoHalt("Psalm.Jobs: job '" .. name .. "' (" .. uniqueID .. ") already registered\n")
+		Psalm.Print:Warning("Psalm.Jobs: job '" .. name .. "' (" .. uniqueID .. ") already registered")
 		return Jobs.teams[uniqueID].index
 	end
 
