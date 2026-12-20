@@ -272,9 +272,10 @@ test('real entrypoints + source manifest audit on SERVER and distributed CLIENT'
     local function contract(path, body) put(fs, path, body) end
     contract('framework/libraries/sv_database.lua', 'assert(Psalm.Type.string == 2); Psalm.DB = {}')
     contract('framework/core/sh_print.lua', 'Psalm.Print={Banner=function() end}')
-    contract('framework/libraries/sh_job.lua', 'Psalm.Jobs={}')
+    contract('framework/libraries/sh_job.lua', 'Psalm.Jobs={RegisterFaction=function() return 1 end, RegisterCategory=function() return 1 end, Register=function() return 1 end}')
     contract('schema/config/sh_jobs.lua', 'assert(Psalm.Jobs); jobsReady=true')
-    contract('schema/config/sh_config.lua', 'defaultsReady=true')
+    contract('schema/config/factions/sh_combine.lua', 'assert(Psalm.Jobs and jobsReady); factionReady=true')
+    contract('schema/config/sh_config.lua', 'defaultsReady=true; jobsReady=true')
     contract('schema/config/sv_db.lua', 'assert(Psalm.DB)')
     contract('framework/vendor/render/cl_scrcache.lua', 'screenReady=true')
     contract('framework/ui/fonts/cl_fonts.lua', 'assert(screenReady); fontsReady=true')

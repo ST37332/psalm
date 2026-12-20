@@ -328,15 +328,8 @@ function Jobs:Register(name, data)
 		end
 		job.category = category.uniqueID
 		job.faction  = category.faction
-	elseif job.faction ~= nil then
-		local faction = self:ResolveFaction(job.faction)
-		if faction then
-			job.faction = faction.uniqueID
-		else
-			ErrorNoHalt("Psalm.Jobs: job '" .. name ..
-				"' references unknown faction '" .. tostring(job.faction) .. "'\n")
-			job.faction = nil
-		end
+	else
+		error("Psalm.Jobs: profession '" .. name .. "' must belong to a category", 2)
 	end
 
 	-- Resolve models. `modelbase` is per-player and overrides `resolvedModels`.
@@ -390,6 +383,9 @@ function Jobs:Register(name, data)
 	hook.Run("Psalm.Jobs.JobRegistered", job, category)
 	return index
 end
+
+Jobs.RegisterJob = Jobs.Register
+Jobs.RegisterProfession = Jobs.Register
 
 -- ---------------------------------------------------------------------------
 -- Lookups

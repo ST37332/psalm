@@ -51,7 +51,18 @@ return {
         recursive = false,
         directories = {
             'schema/config'
+        },
+        exclude = {
+            ['sh_jobs.lua'] = true
         }
+    },
+    {
+        name = 'schema factions',
+        schema = true,
+        directories = {
+            'schema/config/factions'
+        },
+        realm = 'shared'
     },
     {
         name = 'client rendering',
