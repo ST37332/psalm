@@ -26,6 +26,12 @@ local function detectHoldTypeChange(client)
     Psalm.animation:RefreshActiveTable(client)
 end
 
+hook.Add("PlayerSpawn", "psalm.animation.PlayerSpawn", function(client)
+    timer.Simple(0, function()
+        refresh(client)
+    end)
+end)
+
 hook.Add("OnCharacterLoadout", "psalm.animation.OnCharacterLoadout", function(client)
     if ( !Psalm.Util:IsValidPlayer(client) ) then return end
 
@@ -45,7 +51,7 @@ local function refreshFromCharacter(character)
 end
 
 hook.Add("OnCharacterFactionChanged", "psalm.animation.OnCharacterFactionChanged", refreshFromCharacter)
-hook.Add("OnCharacterClassChanged", "mapsalmrauth.animation.OnCharacterClassChanged", refreshFromCharacter)
+hook.Add("OnCharacterClassChanged", "psalm.animation.OnCharacterClassChanged", refreshFromCharacter)
 
 hook.Add("PlayerSwitchWeapon", "psalm.animation.PlayerSwitchWeapon", function(client, _, newWeapon)
     if ( !IsValid(newWeapon) ) then return end

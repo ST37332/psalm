@@ -197,9 +197,10 @@ function Psalm.animation:ResolveActivity(client, act, activityData)
 
     local clientTable = client:GetTable()
     local bRaised = client:IsWeaponRaised()
+    local holdType = self:GetHoldType(client)
 
     local cache = clientTable.Psalm.resolveCache
-    if ( cache and cache.act == act and cache.bRaised == bRaised and cache.data == activityData ) then
+    if ( cache and cache.act == act and cache.bRaised == bRaised and cache.holdType == holdType and cache.data == activityData ) then
         return cache.value
     end
 
@@ -239,6 +240,7 @@ function Psalm.animation:ResolveActivity(client, act, activityData)
     clientTable.Psalm.resolveCache = {
         act = act,
         bRaised = bRaised,
+        holdType = holdType,
         data = activityData,
         value = resolved,
     }
@@ -263,7 +265,7 @@ function Psalm.animation:GetFlinchGesture(modelClass, hitGroup)
     return gesture
 end
 
---- Plays an activity- or sequence-named gesture in a gesture slot. Stock GMod's `AnimRestartGesture` only accepts `ACT_*` activity constants, so string sequence names (e.g. "flinchheadgest1", "gesture_shoot_smg1") are looked up and translated via `GetSequenceActivity`. Sequences without an associated activity are silently skipped: the engine has no public API to play an arbitrary slotted sequence gesture.
+--- Plays an activity- or sequence-named gesture in a gesture slot. Numeric values are activity constants and are converted to a model sequence before being sent to the gesture slot. String values are sequence names and can play even when the sequence has no activity metadata.
 ---@realm shared
 ---@param client Player Player to play the gesture on.
 ---@param slot number `GESTURE_SLOT_*`.
@@ -282,7 +284,12 @@ function Psalm.animation:PlayGesture(client, slot, anim, bAutoKill)
     if ( isnumber(anim) ) then
         if ( anim == ACT_INVALID or anim == -1 ) then return end
 
-        client:AddVCDSequenceToGestureSlot(slot, anim, 0, bAutoKill)
+        if ( !isfunction(client.SelectWeightedSequence) ) then return end
+
+        local sequence = client:SelectWeightedSequence(anim)
+        if ( !isnumber(sequence) or sequence < 0 ) then return end
+
+        client:AddVCDSequenceToGestureSlot(slot, sequence, 0, bAutoKill)
         return
     end
 
@@ -290,9 +297,6 @@ function Psalm.animation:PlayGesture(client, slot, anim, bAutoKill)
 
     local seq = self:LookupSequence(client, anim)
     if ( seq == -1 ) then return end
-
-    local activity = client:GetSequenceActivity(seq)
-    if ( !isnumber(activity) or activity == -1 or activity == ACT_INVALID ) then return end
 
     client:AddVCDSequenceToGestureSlot(slot, seq, 0, bAutoKill)
 end
@@ -377,6 +381,21 @@ function Psalm.animation:ApplyActiveTable(client, class, holdType, override)
     local clientTable = client:GetTable()
     clientTable.Psalm = clientTable.Psalm or {}
     local bucket = clientTable.Psalm
+    local model = client:GetModel()
+    local changed = bucket.animClass != class or bucket.animModel != model or bucket.holdType != holdType or bucket.animOverride != override
+
+    if ( changed ) then
+        bucket.jumping = false
+        bucket.groundTime = nil
+        bucket.firstJumpFrame = nil
+        bucket.wasOnGround = nil
+        bucket.translatedActivity = nil
+        bucket.translatedResult = nil
+        bucket.translatedSequence = nil
+        clientTable.Psalm.resolveCache = nil
+        clientTable.LastActivity = nil
+        clientTable.SeqOverrideTable = nil
+    end
 
     if ( istable(override) ) then
         bucket.animations = override
@@ -398,6 +417,7 @@ function Psalm.animation:ApplyActiveTable(client, class, holdType, override)
     end
 
     bucket.animClass = class
+    bucket.animModel = model
     bucket.holdType = holdType
     bucket.animOverride = istable(override) and override or nil
 end
@@ -413,7 +433,7 @@ function Psalm.animation:RefreshActiveTable(client)
     local override = SERVER and self:GetDefinitionOverride(client, holdType) or nil
 
     local bucket = client:GetTable().Psalm
-    local bChanged = !bucket or bucket.animClass != class or bucket.holdType != holdType or bucket.animOverride != override
+    local bChanged = !bucket or bucket.animClass != class or bucket.animModel != client:GetModel() or bucket.holdType != holdType or bucket.animOverride != override
 
     self:ApplyActiveTable(client, class, holdType, override)
 

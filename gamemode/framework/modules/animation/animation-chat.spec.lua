@@ -75,6 +75,7 @@ local env = {
     istable = function(value) return type(value) == "table" end,
     isnumber = function(value) return type(value) == "number" end,
     isstring = function(value) return type(value) == "string" end,
+    isfunction = function(value) return type(value) == "function" end,
     ACT_INVALID = -1,
 }
 local hooks = read(root .. "animation/sh_hook.lua")
@@ -94,12 +95,15 @@ function entity:GetSequenceActivity(sequence)
     activityCalls = activityCalls + 1
     return self.invalidActivity and -1 or 30
 end
+function entity:SelectWeightedSequence(activity)
+    return activity
+end
 function entity:AddVCDSequenceToGestureSlot(slot, sequence, cycle, autoKill)
     gestures[#gestures + 1] = { slot, sequence, cycle, autoKill }
 end
 for i = 1, 100 do animation:PlayGesture(entity, 2, "shoot", false) end
 equal(lookupCalls, 1, "100 repeated gestures share sequence lookup")
-equal(activityCalls, 100, "activity checks still run")
+equal(activityCalls, 0, "named gestures do not require activity lookups")
 equal(#gestures, 100)
 equal(gestures[100][2], 7)
 equal(gestures[100][4], false)
@@ -123,9 +127,9 @@ local before = #gestures
 animation:PlayGesture(entity, 2, "shoot")
 animation:PlayGesture(entity, 2, -1)
 animation:PlayGesture(nil, 2, "shoot")
-equal(#gestures, before, "invalid gestures remain suppressed")
+equal(#gestures, before + 1, "valid sequence gestures do not require activity metadata")
 animation:PlayGesture(entity, 2, 42)
-equal(gestures[#gestures][2], 42, "numeric sequence unchanged")
+equal(gestures[#gestures][2], 42, "numeric activity resolved to a sequence")
 print("PASS gesture sequence cache: 100 repeated lookups -> 1")
 
 local function vector(x, y, z)

@@ -1,7 +1,7 @@
 --- Engine hook delegates for the player animation system. Each `hook.Add` forwards to a named method on `Psalm.animation` so the body lives with the subsystem it belongs to. See `src/services/animation/sh_animation.lua` for the registry + API.
 
 local normalizeAngle = math.NormalizeAngle
-local atan2 = math.atan2
+local atan2 = math.atan2 or math.atan
 local deg = math.deg
 local asin = math.asin
 
@@ -16,7 +16,8 @@ Psalm.animation.sequences = Psalm.animation.sequences or {}
 ---@return number sequence Sequence id, or -1.
 function Psalm.animation:LookupSequence(entity, name)
     local model = entity:GetModel()
-    if ( !model ) then return entity:LookupSequence(name) end
+    if ( !isstring(model) or model == "" ) then return entity:LookupSequence(name) end
+    model = string.lower(model)
 
     local known = self.sequences[model]
 
@@ -193,6 +194,7 @@ local function handleLanding(client, clientTable)
 
     local animTable = Psalm.animation:GetActiveTable(client)
     if ( !animTable or animTable.land == nil ) then return end
+    if ( animTable.land == "jump_holding_land" ) then return end
 
     Psalm.animation:PlayGesture(client, GESTURE_SLOT_JUMP, animTable.land)
 end
@@ -210,17 +212,15 @@ local function handleJumping(client, velocity, clientTable)
     if ( client:GetMoveType() == MOVETYPE_NOCLIP ) then
         bucket.jumping = false
         bucket.groundTime = nil
+        bucket.firstJumpFrame = nil
         return false
     end
 
     if ( !bucket.jumping and !client:OnGround() and client:WaterLevel() <= 0 ) then
-        if ( !bucket.groundTime ) then
-            bucket.groundTime = CurTime()
-        elseif ( ( CurTime() - bucket.groundTime ) > 0 and velocity:Length2DSqr() < 0.25 ) then
-            bucket.jumping = true
-            bucket.firstJumpFrame = false
-            bucket.jumpStart = 0
-        end
+        bucket.jumping = true
+        bucket.firstJumpFrame = true
+        bucket.jumpStart = CurTime()
+        bucket.groundTime = nil
     end
 
     if ( bucket.jumping ) then
@@ -276,20 +276,13 @@ end
 -- Idle activity translation. When the active weapon doesn't translate the engine activity (e.g. unarmed), fall back to the HL2MP idle slot variants so the engine can still produce a sensible base pose.
 -- ---------------------------------------------------------------------------
 
-local IDLE_BASE = ACT_HL2MP_IDLE
+-- NPC models do not use the HL2MP activity-number offsets that player
+-- models expect. Class tables handle ordinary movement; these are safe engine
+-- activities for states that NPC definitions commonly leave unmapped.
 local IDLE_TRANSLATE = {
-    [ACT_MP_STAND_IDLE]                  = IDLE_BASE,
-    [ACT_MP_WALK]                        = IDLE_BASE + 1,
-    [ACT_MP_RUN]                         = IDLE_BASE + 2,
-    [ACT_MP_CROUCH_IDLE]                 = IDLE_BASE + 3,
-    [ACT_MP_CROUCHWALK]                  = IDLE_BASE + 4,
-    [ACT_MP_ATTACK_STAND_PRIMARYFIRE]    = IDLE_BASE + 5,
-    [ACT_MP_ATTACK_CROUCH_PRIMARYFIRE]   = IDLE_BASE + 5,
-    [ACT_MP_RELOAD_STAND]                = IDLE_BASE + 6,
-    [ACT_MP_RELOAD_CROUCH]               = IDLE_BASE + 6,
-    [ACT_MP_JUMP]                        = ACT_HL2MP_JUMP_SLAM,
-    [ACT_MP_SWIM]                        = IDLE_BASE + 9,
-    [ACT_LAND]                           = ACT_LAND,
+    [ACT_MP_JUMP] = ACT_JUMP,
+    [ACT_MP_SWIM] = ACT_SWIM,
+    [ACT_GLIDE] = ACT_GLIDE,
 }
 
 -- ---------------------------------------------------------------------------
@@ -392,11 +385,11 @@ local overrideContext = {}
 ---@realm shared
 ---@param client Player Player being animated.
 ---@param act number Engine `ACT_*` activity to translate.
----@return number|string|nil activity Translated activity, sequence name, or nil when the character is not ready.
+---@return number|nil activity Translated numeric activity, or nil when the character is not ready.
 function Psalm.animation:TranslateActivity(client, act)
     local clientTable = client:GetTable()
     local bucket = clientTable.Psalm
-    if ( !bucket or !bucket.character ) then return end
+    if ( !bucket or !bucket.animations ) then return end
 
     local bMain = bucket.bMainTranslation == true
     local waiting = bucket.translatedActivity
@@ -449,23 +442,34 @@ function Psalm.animation:TranslateActivity(client, act)
     if ( override != nil ) then newAct = override end
 
     local sequenceOverride
+    local translatedActivity = newAct
 
     if ( isstring(newAct) ) then
-        local seq = self:LookupSequence(client, newAct)
-        if ( seq != -1 ) then
-            sequenceOverride = seq
-        end
+        sequenceOverride = self:LookupSequence(client, newAct)
+        translatedActivity = client:TranslateWeaponActivity(act)
     elseif ( istable(newAct) ) then
         if ( !clientTable.SeqOverrideTable or lastActivity != act ) then
-            clientTable.SeqOverrideTable = self:LookupSequence(client, newAct[math.random(#newAct)])
+            local candidate = newAct[math.random(#newAct)]
+            if ( isnumber(candidate) and isfunction(client.SelectWeightedSequence) ) then
+                clientTable.SeqOverrideTable = client:SelectWeightedSequence(candidate)
+            elseif ( isnumber(candidate) ) then
+                clientTable.SeqOverrideTable = -1
+            else
+                clientTable.SeqOverrideTable = self:LookupSequence(client, candidate)
+            end
         end
 
         sequenceOverride = clientTable.SeqOverrideTable
+        translatedActivity = client:TranslateWeaponActivity(act)
     end
 
-    if ( sequenceOverride != nil ) then
+    if ( sequenceOverride != nil and sequenceOverride >= 0 ) then
         clientTable.CalcSeqOverride = sequenceOverride
+    else
+        sequenceOverride = nil
     end
+
+    newAct = translatedActivity
 
     if ( lastActivity != act ) then
         clientTable.LastActivity = act
@@ -523,7 +527,7 @@ function Psalm.animation:UpdateAnimation(client, velocity, maxSeqGroundSpeed)
 
     local len = velocity:Length()
     local movement = 1.0
-    if ( len > 0.2 ) then
+    if ( len > 0.2 and isnumber(maxSeqGroundSpeed) and maxSeqGroundSpeed > 0 ) then
         movement = ( len / maxSeqGroundSpeed )
     end
 
@@ -570,7 +574,7 @@ end
 ---@return number|nil result `ACT_*` result for the engine, or nil to ignore the event.
 function Psalm.animation:DoAnimationEvent(client, event, data)
     local clientTable = client:GetTable()
-    if ( !clientTable.Psalm or !clientTable.Psalm ) then return end
+    if ( !clientTable.Psalm or !clientTable.Psalm.animations ) then return end
 
     local animTable = self:GetActiveTable(client)
 
@@ -590,10 +594,10 @@ function Psalm.animation:DoAnimationEvent(client, event, data)
         if ( translated ) then desired = translated end
 
         self:PlayGesture(client, GESTURE_SLOT_ATTACK_AND_RELOAD, desired)
-        return ACT_VM_PRIMARYATTACK
+        return ACT_INVALID
 
     elseif ( event == PLAYERANIMEVENT_ATTACK_SECONDARY ) then
-        return ACT_VM_SECONDARYATTACK
+        return ACT_INVALID
 
     elseif ( event == PLAYERANIMEVENT_RELOAD ) then
         if ( !animTable ) then return end
@@ -637,7 +641,7 @@ function Psalm.animation:OnEntityTakeDamage(ent)
     if ( !Psalm.Util:IsValidPlayer(ent) ) then return end
 
     local clientTable = ent:GetTable()
-    if ( !clientTable.Psalm or !clientTable.Psalm ) then return end
+    if ( !clientTable.Psalm or !clientTable.Psalm.animations ) then return end
 
     local class = clientTable.Psalm.animClass or self:GetModelClass(ent:GetModel())
     local gesture = self:GetFlinchGesture(class, ent:LastHitGroup())
