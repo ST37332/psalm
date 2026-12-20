@@ -310,37 +310,56 @@ function Psalm.animation:GetActiveTable(client)
     return bucket and bucket.animations or nil
 end
 
---- Resolves a per-character animation override from the player's class or faction definition, class taking priority. Override tables mirror the registered class layout: a holdtype key (`"normal"`, `"pistol"`, ...) maps to the activity subtable. Returns the subtable for the active hold type, or nil if neither definition supplies one. Server-only: the server is authoritative and ships the resolved override to clients via `animation.refresh`, since the client's character record may lag behind a faction/class transition by a tick.
+--- Resolves a per-character animation override from the player's profession or faction definition, profession taking priority. Override tables mirror the registered definition layout: a holdtype key (`"normal"`, `"pistol"`, ...) maps to the activity subtable. Returns the subtable for the active hold type, or nil if neither definition supplies one. Server-only: the server is authoritative and ships the resolved override to clients via `animation.refresh`.
 ---@realm server
----@param client Player Player whose character class/faction to inspect.
----@param holdType string Canonical hold type.
+---@param client Player Player whose character profession/faction to inspect.
+---@param holdType string Canonical or raw hold type.
 ---@return table|nil override Activity subtable override, or nil when no definition supplies one.
 function Psalm.animation:GetDefinitionOverride(client, holdType)
     if ( !IsValid(client) ) then return nil end
     if ( !isfunction(client.GetCharacter) ) then return nil end
+    if ( !Psalm.Jobs or !isfunction(Psalm.Jobs.ResolveJob) ) then return nil end
 
     local character = client:GetCharacter()
     if ( !character ) then return nil end
 
-    if ( !isstring(holdType) or holdType == "" ) then holdType = DEFAULT_HOLDTYPE end
-
-    local classIndex = character:GetClass()
-    if ( classIndex != 0 ) then
-        local classDef = Psalm.Jobs:GetByIndex(classIndex)
-        if ( istable(classDef) and istable(classDef.animations) and istable(classDef.animations[holdType]) ) then
-            return classDef.animations[holdType]
-        end
+    if ( !isstring(holdType) or holdType == "" ) then
+        holdType = DEFAULT_HOLDTYPE
+    else
+        holdType = string.lower(holdType)
+        holdType = self.holdTypeTranslator[holdType] or holdType
     end
 
-    local factionIndex = character:GetFaction()
-    if ( factionIndex != 0 ) then
-        local factionDef = Psalm.Jobs:GetByIndex(factionIndex)
-        if ( istable(factionDef) and istable(factionDef.animations) and istable(factionDef.animations[holdType]) ) then
-            return factionDef.animations[holdType]
+    local function getOverride(definition)
+        if ( !istable(definition) or !istable(definition.animations) ) then return nil end
+
+        local animations = definition.animations
+        if ( istable(animations[holdType]) ) then
+            return animations[holdType]
         end
+
+        return nil
     end
 
-    return nil
+    -- Character:GetJob() is the current character API. It may return either the
+    -- registered job table or an identifier, so resolve both forms through Jobs.
+    local job = isfunction(character.GetJob) and character:GetJob() or nil
+    local jobDefinition = Psalm.Jobs:ResolveJob(job)
+    local override = getOverride(jobDefinition)
+    if ( override ) then return override end
+
+    -- Resolve the faction through the profession first. This keeps the lookup
+    -- correct when Character:GetFaction() stores a slug rather than an index.
+    local factionDefinition
+    if ( jobDefinition and isfunction(Psalm.Jobs.GetJobFaction) ) then
+        factionDefinition = Psalm.Jobs:GetJobFaction(jobDefinition)
+    end
+
+    if ( !factionDefinition and isfunction(character.GetFaction) ) then
+        factionDefinition = Psalm.Jobs:ResolveFaction(character:GetFaction())
+    end
+
+    return getOverride(factionDefinition)
 end
 
 --- Writes the cached `(animations, animClass, holdType)` triple onto the player. Used by both `RefreshActiveTable` (server-side derivation) and the client-side network receiver in `src/services/animation/sh_net.lua`. When an `override` subtable is supplied (resolved server-side from `CLASS.animations[holdType]` / `FACTION.animations[holdType]`), it replaces the model class's holdtype subtable wholesale; the model's animation class still supplies any non-overridden hold types.
