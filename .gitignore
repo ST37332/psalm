@@ -5,3 +5,4 @@
 *.git.bak
 *.git.backup
 fsck-output.txt
+docs/
