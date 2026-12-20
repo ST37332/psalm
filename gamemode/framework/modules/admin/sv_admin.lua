@@ -413,18 +413,158 @@ addCommand("grouplist", {
     end
 })
 
-Psalm.Net:Hook("admin.snapshot", function(client)
+local function findOnlinePlayer(steamID64)
+    if ( !isstring(steamID64) or steamID64 == "" ) then return nil end
+
+    for _, candidate in ipairs(player.GetAll()) do
+        if ( IsValid(candidate) and candidate:SteamID64() == steamID64 ) then return candidate end
+    end
+end
+
+local function getPlayerSnapshot()
+    local players = {}
+    for _, client in ipairs(player.GetAll()) do
+        if ( IsValid(client) ) then
+            players[#players + 1] = {
+                steamid = client:SteamID64(),
+                name = client:Nick(),
+                group = Admin:GetGroupID(client),
+                immunity = Admin:GetImmunity(client),
+                health = client:Health(),
+                maxHealth = client:GetMaxHealth(),
+                alive = client:Alive(),
+                frozen = client:IsFrozen(),
+                ping = client:Ping()
+            }
+        end
+    end
+
+    table.sort(players, function(a, b) return string.lower(a.name) < string.lower(b.name) end)
+    return players
+end
+
+local function getPrivilegeSnapshot()
+    local privileges = {}
+    for _, privilege in ipairs(Psalm.UG:GetPrivileges()) do
+        privileges[#privileges + 1] = {
+            id = privilege.id,
+            name = privilege.name,
+            description = privilege.description,
+            category = privilege.category,
+            minAccess = privilege.minAccess
+        }
+    end
+    return privileges
+end
+
+local function getLogSnapshot(callback)
+    local query = mysql:Select(LOG_TABLE)
+    query:OrderByDesc("created")
+    query:Limit(100)
+    query:Callback(function(rows)
+        local logs = {}
+        for _, row in ipairs(rows or {}) do
+            logs[#logs + 1] = {
+                actor = row.actor,
+                action = row.action,
+                target = row.target,
+                details = row.details,
+                created = tonumber(row.created) or 0
+            }
+        end
+        callback(logs)
+    end)
+    query:Execute()
+end
+
+local function sendSnapshot(client)
     if ( !IsValid(client) or !Admin:HasPrivilege(client, "admin.section.access") ) then return end
-    Psalm.Net:Start(client, "admin.snapshot", Admin:CopyGroups(), Admin:GetGroupID(client))
+
+    getLogSnapshot(function(logs)
+        if ( !IsValid(client) ) then return end
+        Psalm.Net:Start(client, "admin.snapshot", Admin:CopyGroups(), getPlayerSnapshot(), getPrivilegeSnapshot(), logs, Admin:GetGroupID(client))
+    end)
+end
+
+local function broadcastSnapshot()
+    for _, client in ipairs(player.GetAll()) do
+        if ( IsValid(client) and Admin:HasPrivilege(client, "admin.section.access") ) then
+            sendSnapshot(client)
+        end
+    end
+end
+
+Psalm.Net:Hook("admin.snapshot", function(client)
+    sendSnapshot(client)
 end)
 
-Psalm.Net:Hook("admin.assign", function(client, steamID64, groupID)
-    if ( !Admin:HasPrivilege(client, PSALM_PRIV_ASSIGN_USERGROUPS) ) then return end
-    local target = nil
-    for _, candidate in player.Iterator() do
-        if ( IsValid(candidate) and candidate:SteamID64() == steamID64 ) then target = candidate break end
+Psalm.Net:Hook("admin.group", function(client, action, groupID, value, inherits)
+    if ( !IsValid(client) or !Admin:HasPrivilege(client, PSALM_PRIV_MANAGE_USERGROUPS) ) then return end
+    if ( !isstring(action) or !isstring(groupID) ) then return end
+
+    groupID = string.lower(string.Trim(groupID))
+    if ( action == "create" ) then
+        local ok, result = Admin:CreateGroup(groupID, string.Trim(isstring(value) and value or groupID), string.lower(string.Trim(isstring(inherits) and inherits or "user")))
+        if ( !ok ) then return end
+        Admin:Log(client, "groupadd", nil, groupID)
+    elseif ( action == "allow" or action == "deny" or action == "clear" ) then
+        if ( !isstring(value) or value == "" ) then return end
+        local ok
+        if ( action == "allow" ) then
+            ok = Admin:SetGroupVerdict(groupID, value, true)
+        elseif ( action == "deny" ) then
+            ok = Admin:SetGroupVerdict(groupID, value, false)
+        else
+            ok = Admin:ClearGroupVerdict(groupID, value)
+        end
+        if ( !ok ) then return end
+        Admin:Log(client, "group" .. action, nil, groupID .. ":" .. value)
+    else
+        return
     end
-    if ( !target or !Admin:GetGroup(groupID) or !Admin:CanTarget(client, target) ) then return end
-    Admin:Assign(target, groupID)
-    Admin:Log(client, "setgroup", target, groupID)
+
+    hook.Run("PsalmAdminGroupChanged", client, Admin:GetGroup(groupID))
+    broadcastSnapshot()
+end)
+
+Psalm.Net:Hook("admin.action", function(client, action, steamID64, value)
+    if ( !IsValid(client) or !isstring(action) ) then return end
+
+    local target = findOnlinePlayer(steamID64)
+    local required = {
+        freeze = "admin.moderation.freeze",
+        unfreeze = "admin.moderation.unfreeze",
+        slay = "admin.moderation.slay",
+        kick = "admin.moderation.kick",
+        setgroup = PSALM_PRIV_ASSIGN_USERGROUPS,
+    }
+    local privilege = required[action]
+    if ( !privilege or !Admin:HasPrivilege(client, privilege) ) then return end
+    if ( !target or !Admin:CanTarget(client, target) ) then return end
+
+    if ( action == "freeze" ) then
+        target:Freeze(true)
+    elseif ( action == "unfreeze" ) then
+        target:Freeze(false)
+    elseif ( action == "slay" ) then
+        target:Kill()
+    elseif ( action == "kick" ) then
+        target:Kick(string.Trim(isstring(value) and value or "Kicked by an administrator."))
+    elseif ( action == "setgroup" ) then
+        local groupID = string.lower(string.Trim(isstring(value) and value or ""))
+        local group = Admin:GetGroup(groupID)
+        if ( !group or ( target != client and Admin:GetImmunity(client) <= tonumber(group.immunity or 0) ) ) then return end
+        Admin:Assign(target, groupID)
+        value = groupID
+    else
+        return
+    end
+
+    Admin:Log(client, action, target, isstring(value) and value or "")
+    hook.Run("PsalmAdminAction", client, action, target, value)
+    broadcastSnapshot()
+end)
+
+hook.Add("PsalmAdminGroupChanged", "Psalm.Admin.RefreshAfterGroupChange", function()
+    broadcastSnapshot()
 end)
