@@ -30,32 +30,20 @@ gamemode/
   schema/
     config/                          设置、职业、技能、数据库凭据
     addons/                          游戏插件：base 与 squad
-docs/                                静态文档站点
 ```
 
 - 服务器设置位于 `schema/`，而非核心代码。
 - 公共名称 `Psalm.*` 与 `DATA` 路径（如 `psalm/chatbox.json`）保持不变。
 - 核心加载顺序由 `framework/bootstrap/sh_manifest.lua` 定义，模块顺序由各自的 `module.lua` 定义。依赖通过 `deps` 声明。
 
-## 文档
-
-打开 `docs/index.html`，或启动本地服务器：
-
-```powershell
-python -m http.server 8080 --bind 127.0.0.1
-```
-
-地址：**http://127.0.0.1:8080/docs/**。站点为静态，无需 npm 依赖或 CDN。
-
 ## 测试
 
-`*.spec.lua` 文件与对应子系统放在一起，并被运行时加载器排除。需要 Lua 5.1、Python 3 和 Node.js：
+`*.spec.lua` 文件与对应子系统放在一起，并被运行时加载器排除。需要 Lua 5.1 和 Python 3：
 
 ```powershell
 & "$repo\gamemode\framework\bootstrap\verify.ps1" `
   -Lua    'C:\Program Files (x86)\Lua\5.1\lua.exe' `
-  -Python 'C:\Python314\python.exe' `
-  -Node   'C:\Program Files\nodejs\node.exe'
+  -Python 'C:\Python314\python.exe'
 ```
 
 测试基于 Garry's Mod API 的 mock，不能替代在 GMod 中实际运行。部署前请手动检查背包、模型与职业切换、聊天、HUD 以及分辨率变更。

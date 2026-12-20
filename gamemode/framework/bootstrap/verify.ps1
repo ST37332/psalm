@@ -1,7 +1,6 @@
 param(
     [string]$Lua = 'lua',
-    [string]$Python = 'python',
-    [string]$Node = 'node'
+    [string]$Python = 'python'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,5 +22,4 @@ foreach ($suite in $suites) {
 }
 
 Invoke-Checked $Python @((Join-Path $repo 'gamemode\framework\libraries\structure.spec.py'), $repo, '--lua', $Lua)
-Invoke-Checked $Node @('--test', (Join-Path $repo 'docs\site.spec.cjs'))
 Write-Host "`nAll offline checks passed. GMod integration still requires the game engine."

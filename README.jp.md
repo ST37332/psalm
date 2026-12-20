@@ -30,32 +30,20 @@ gamemode/
   schema/
     config/                          設定、職業、スキル、DB 認証情報
     addons/                          ゲームアドオン: base と squad
-docs/                                静的ドキュメントサイト
 ```
 
 - サーバー設定はコアではなく `schema/` に置きます。
 - 公開名 `Psalm.*` と `DATA` パス (例: `psalm/chatbox.json`) は変更されていません。
 - コアの読み込み順は `framework/bootstrap/sh_manifest.lua`、モジュールの順序は各 `module.lua` で定義されます。依存関係は `deps` で宣言します。
 
-## ドキュメント
-
-`docs/index.html` を開くか、ローカルサーバーを起動します:
-
-```powershell
-python -m http.server 8080 --bind 127.0.0.1
-```
-
-URL: **http://127.0.0.1:8080/docs/**。サイトは静的で、npm 依存も CDN も不要です。
-
 ## テスト
 
-`*.spec.lua` は対象サブシステムの隣に配置され、ランタイムローダーから除外されます。Lua 5.1、Python 3、Node.js が必要です:
+`*.spec.lua` は対象サブシステムの隣に配置され、ランタイムローダーから除外されます。Lua 5.1 と Python 3 が必要です:
 
 ```powershell
 & "$repo\gamemode\framework\bootstrap\verify.ps1" `
   -Lua    'C:\Program Files (x86)\Lua\5.1\lua.exe' `
-  -Python 'C:\Python314\python.exe' `
-  -Node   'C:\Program Files\nodejs\node.exe'
+  -Python 'C:\Python314\python.exe'
 ```
 
 テストは Garry's Mod API のモックを使用しており、GMod での実機実行の代わりにはなりません。デプロイ前に、インベントリ、モデル・職業の変更、チャット、HUD、解像度変更を手動で確認してください。

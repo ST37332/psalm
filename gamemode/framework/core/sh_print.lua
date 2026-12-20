@@ -52,7 +52,7 @@ Print.Levels        = LEVELS
 Print.Colors        = LEVEL_COLORS
 Print.Labels        = LEVEL_LABELS
 Print.enabled       = true
-Print.level         = "trace"
+Print.level         = "info"
 Print.prefix        = "Psalm"
 Print.showTimestamp = true
 Print.showLevel     = true
@@ -578,7 +578,9 @@ setmetatable(Print, {
 	end,
 })
 
-concommand.Add( "psalm_loglevel", function( _, _, args )
+concommand.Add( "psalm_loglevel", function( caller, _, args )
+    if ( SERVER and IsValid(caller) and not caller:IsSuperAdmin() ) then return end
+
     local lvl = args[1]
     if not lvl then
         print( "current: " .. Psalm.Print:GetLevel() )

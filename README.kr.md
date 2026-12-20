@@ -30,32 +30,20 @@ gamemode/
   schema/
     config/                          설정, 직업, 스킬, DB 인증 정보
     addons/                          게임 애드온: base 및 squad
-docs/                                정적 문서 사이트
 ```
 
 - 서버 설정은 코어가 아닌 `schema/`에 위치합니다.
 - 공개 이름 `Psalm.*`과 `DATA` 경로(예: `psalm/chatbox.json`)는 변경되지 않았습니다.
 - 코어 로드 순서는 `framework/bootstrap/sh_manifest.lua`, 모듈 순서는 각 `module.lua`에서 정의합니다. 의존성은 `deps`로 선언합니다.
 
-## 문서
-
-`docs/index.html`을 열거나 로컬 서버를 실행합니다:
-
-```powershell
-python -m http.server 8080 --bind 127.0.0.1
-```
-
-주소: **http://127.0.0.1:8080/docs/**。 사이트는 정적이며 npm 의존성이나 CDN이 필요 없습니다.
-
 ## 테스트
 
-`*.spec.lua` 파일은 해당 서브시스템 옆에 위치하며 런타임 로더에서 제외됩니다. Lua 5.1, Python 3, Node.js가 필요합니다:
+`*.spec.lua` 파일은 해당 서브시스템 옆에 위치하며 런타임 로더에서 제외됩니다. Lua 5.1과 Python 3이 필요합니다:
 
 ```powershell
 & "$repo\gamemode\framework\bootstrap\verify.ps1" `
   -Lua    'C:\Program Files (x86)\Lua\5.1\lua.exe' `
-  -Python 'C:\Python314\python.exe' `
-  -Node   'C:\Program Files\nodejs\node.exe'
+  -Python 'C:\Python314\python.exe'
 ```
 
 테스트는 Garry's Mod API의 mock을 사용하며 GMod에서의 실제 실행을 대체하지 않습니다. 배포 전에 인벤토리, 모델 및 직업 변경, 채팅, HUD, 해상도 변경을 수동으로 확인하세요.

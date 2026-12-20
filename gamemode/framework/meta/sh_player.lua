@@ -6,6 +6,9 @@ Global = Global or {}
 
 local PLAYER = FindMetaTable("Player")
 
+PLAYER.SteamName = PLAYER.Nick
+
+
 if (SERVER) then
 	PLAYER.m_bMedicFound = false
 end

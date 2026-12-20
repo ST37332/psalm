@@ -92,7 +92,16 @@ function Psalm.Tree.ResetAll(ply)
     hook.Run("Psalm.Tree.OnReset", ply)
 end
 
+local unlockRequests = setmetatable({}, { __mode = "k" })
+
 net.Receive("Psalm.Tree.RequestUnlock", function(_, ply)
     if not IsValid(ply) then return end
-    TryUnlock(ply, net.ReadString())
+
+    local now = CurTime()
+    if (unlockRequests[ply] or 0) > now then return end
+    unlockRequests[ply] = now + 0.25
+
+    local id = net.ReadString()
+    if #id > 64 then return end
+    TryUnlock(ply, id)
 end)

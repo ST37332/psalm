@@ -30,32 +30,20 @@ gamemode/
   schema/
     config/                          Settings, jobs, skills, database credentials
     addons/                          Game addons: base and squad
-docs/                                Static documentation site
 ```
 
 - Server settings live in `schema/`, not in the core.
 - Public `Psalm.*` names and `DATA` paths (e.g. `psalm/chatbox.json`) are unchanged.
 - Core load order is defined in `framework/bootstrap/sh_manifest.lua`, module order in each `module.lua`. Dependencies are declared via `deps`.
 
-## Documentation
-
-Open `docs/index.html` or start a local server:
-
-```powershell
-python -m http.server 8080 --bind 127.0.0.1
-```
-
-URL: **http://127.0.0.1:8080/docs/**. The site is static, with no npm dependencies or CDN.
-
 ## Tests
 
-`*.spec.lua` files live next to the subsystems they cover and are excluded from the runtime loader. Requires Lua 5.1, Python 3 and Node.js:
+`*.spec.lua` files live next to the subsystems they cover and are excluded from the runtime loader. Requires Lua 5.1 and Python 3:
 
 ```powershell
 & "$repo\gamemode\framework\bootstrap\verify.ps1" `
   -Lua    'C:\Program Files (x86)\Lua\5.1\lua.exe' `
-  -Python 'C:\Python314\python.exe' `
-  -Node   'C:\Program Files\nodejs\node.exe'
+  -Python 'C:\Python314\python.exe'
 ```
 
 Tests use mocks of the Garry's Mod API and do not replace an actual in-game run. Before deploying, manually verify inventory, model and job changes, chat, HUD and resolution changes.

@@ -30,32 +30,20 @@ gamemode/
   schema/
     config/                          Настройки, профессии, навыки, БД
     addons/                          Игровые аддоны base и squad
-docs/                                Статический сайт документации
 ```
 
 - Настройки сервера — в `schema/`, не в ядре.
 - Публичные имена `Psalm.*` и пути `DATA` (например `psalm/chatbox.json`) сохранены.
 - Порядок загрузки ядра задан в `framework/bootstrap/sh_manifest.lua`, модулей — в их `module.lua`. Зависимости — через `deps`.
 
-## Документация
-
-Откройте `docs/index.html` или запустите локальный сервер:
-
-```powershell
-python -m http.server 8080 --bind 127.0.0.1
-```
-
-Адрес: **http://127.0.0.1:8080/docs/**. Сайт статический, без npm-зависимостей и CDN.
-
 ## Проверки
 
-Проверки `*.spec.lua` лежат рядом с подсистемами и исключены из runtime-загрузки. Требуется Lua 5.1, Python 3 и Node.js:
+Проверки `*.spec.lua` лежат рядом с подсистемами и исключены из runtime-загрузки. Требуется Lua 5.1 и Python 3:
 
 ```powershell
 & "$repo\gamemode\framework\bootstrap\verify.ps1" `
   -Lua    'C:\Program Files (x86)\Lua\5.1\lua.exe' `
-  -Python 'C:\Python314\python.exe' `
-  -Node   'C:\Program Files\nodejs\node.exe'
+  -Python 'C:\Python314\python.exe'
 ```
 
 Проверки используют моки API Garry's Mod и не заменяют запуск в GMod. Перед развёртыванием вручную проверьте инвентарь, смену моделей и профессий, чат, HUD и смену разрешения.

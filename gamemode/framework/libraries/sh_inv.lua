@@ -1,69 +1,97 @@
---[[---------------------------------------------------------
-    Psalm.Inv — Shared (Complete)
----------------------------------------------------------]]
+-- Psalm inventory core.
+--
+-- The server owns every item instance.  Clients receive sanitized snapshots and
+-- may only request actions by item UID; positions, weights, passwords and item
+-- definitions are checked again on the server.
 
-Psalm         = Psalm or {}
-Psalm.Inv     = Psalm.Inv or {}
-Psalm.Items   = Psalm.Items or {}
+Psalm = Psalm or {}
+Psalm.Inv = Psalm.Inv or {}
+Psalm.Items = Psalm.Items or {}
 Psalm.Containers = Psalm.Containers or {}
-Psalm.Gui     = Psalm.Gui or {}
 
 local INV = Psalm.Inv
 
-----------------------------------------------------------------
--- SHARED CONFIG / HELPERS
-----------------------------------------------------------------
+INV.VERSION = 2
 INV.GRID_W = INV.GRID_W or 5
 INV.GRID_H = INV.GRID_H or 4
-INV.CONTAINER_DIST     = 150
+INV.CONTAINER_DIST = 150
 INV.CONTAINER_DIST_SQR = INV.CONTAINER_DIST * INV.CONTAINER_DIST
+INV.MAX_ITEM_ID_LENGTH = 96
+INV.MAX_ITEM_DATA_DEPTH = 3
 
-function INV.GetItemDef(id)      return Psalm.Items[id]      end
-function INV.GetContainerDef(id) return Psalm.Containers[id] end
+function INV.GetItemDef(id)
+    return type(id) == "string" and Psalm.Items[id] or nil
+end
+
+function INV.GetContainerDef(id)
+    return type(id) == "string" and Psalm.Containers[id] or nil
+end
+
+function INV.RegisterItem(id, data)
+    if type(id) ~= "string" or id == "" or #id > INV.MAX_ITEM_ID_LENGTH or type(data) ~= "table" then
+        return false
+    end
+
+    data.gridW = math.Clamp(math.floor(tonumber(data.gridW) or 1), 1, 16)
+    data.gridH = math.Clamp(math.floor(tonumber(data.gridH) or 1), 1, 16)
+    data.stackSize = math.Clamp(math.floor(tonumber(data.stackSize or data.maxStack) or 1), 1, 10000)
+    data.weight = math.max(0, tonumber(data.weight) or 0)
+    Psalm.Items[id] = data
+    return true
+end
+
+function INV.RegisterContainer(id, data)
+    if type(id) ~= "string" or id == "" or #id > INV.MAX_ITEM_ID_LENGTH or type(data) ~= "table" then
+        return false
+    end
+
+    data.gridW = math.Clamp(math.floor(tonumber(data.gridW) or INV.GRID_W), 1, 32)
+    data.gridH = math.Clamp(math.floor(tonumber(data.gridH) or INV.GRID_H), 1, 32)
+    data.maxWeight = math.max(0, tonumber(data.maxWeight or data.weight) or 100)
+    Psalm.Containers[id] = data
+    return true
+end
 
 function INV.GetItemType(item)
-    local def = Psalm.Items[item.id]
-    if not def then return "consumable" end
-    if def.itemType then return def.itemType end
-    if item.id and item.id:sub(1, 7) == "weapon_" then return "permanent" end
+    local def = INV.GetItemDef(item and item.id)
+    if def and def.itemType then return def.itemType end
+    if item and type(item.id) == "string" and item.id:sub(1, 7) == "weapon_" then return "permanent" end
     return "consumable"
 end
 
 function INV.GetItemSize(item)
-    local def = Psalm.Items[item.id]
-    if not def then return 1, 1 end
-    return def.gridW or 1, def.gridH or 1
+    local def = INV.GetItemDef(item and item.id)
+    return math.Clamp(math.floor(tonumber(def and def.gridW) or 1), 1, 16), math.Clamp(math.floor(tonumber(def and def.gridH) or 1), 1, 16)
 end
 
-function INV.GetInventoryWeight(inv)
-    local t = 0
-    for _, item in ipairs(inv or {}) do
-        local def = Psalm.Items[item.id]
-        if def then t = t + (def.weight or 0) end
-    end
-    return t
+function INV.GetStackSize(item)
+    local def = INV.GetItemDef(item and item.id)
+    return math.Clamp(math.floor(tonumber(def and (def.stackSize or def.maxStack)) or 1), 1, 10000)
 end
 
-function INV.RegisterItem(id, data)
-    if type(id) ~= "string" or type(data) ~= "table" then return end
-    Psalm.Items[id] = data
+function INV.GetItemWeight(item)
+    local def = INV.GetItemDef(item and item.id)
+    return (def and def.weight or 0) * math.max(1, tonumber(item and item.amount) or 1)
 end
 
-function INV.RegisterContainer(id, data)
-    if type(id) ~= "string" or type(data) ~= "table" then return end
-    Psalm.Containers[id] = data
+function INV.GetInventoryWeight(items)
+    local weight = 0
+    for _, item in ipairs(items or {}) do weight = weight + INV.GetItemWeight(item) end
+    return weight
 end
 
--- Проверка что область свободна (для grid-системы)
-function INV.IsAreaFree(inv, x, y, w, h, ignoreIdx, gridW, gridH)
-    if x < 1 or y < 1 or x + w - 1 > gridW or y + h - 1 > gridH then
+function INV.IsAreaFree(items, x, y, w, h, ignore, gridW, gridH)
+    x, y = tonumber(x), tonumber(y)
+    w, h = math.max(1, math.floor(tonumber(w) or 1)), math.max(1, math.floor(tonumber(h) or 1))
+    gridW, gridH = tonumber(gridW) or INV.GRID_W, tonumber(gridH) or INV.GRID_H
+    if not x or not y or x % 1 ~= 0 or y % 1 ~= 0 or x < 1 or y < 1 or x + w - 1 > gridW or y + h - 1 > gridH then
         return false
     end
-    for i, item in ipairs(inv) do
-        if i ~= ignoreIdx and item.x and item.y then
+
+    for key, item in ipairs(items or {}) do
+        if key ~= ignore and item.x and item.y then
             local iw, ih = INV.GetItemSize(item)
-            if x < item.x + iw and x + w > item.x and
-               y < item.y + ih and y + h > item.y then
+            if x < item.x + iw and x + w > item.x and y < item.y + ih and y + h > item.y then
                 return false
             end
         end
@@ -71,1312 +99,521 @@ function INV.IsAreaFree(inv, x, y, w, h, ignoreIdx, gridW, gridH)
     return true
 end
 
-function INV.FindFreeSlot(inv, w, h, gridW, gridH)
-    for yy = 1, gridH - h + 1 do
-        for xx = 1, gridW - w + 1 do
-            if INV.IsAreaFree(inv, xx, yy, w, h, nil, gridW, gridH) then
-                return xx, yy
-            end
+function INV.FindFreeSlot(items, w, h, gridW, gridH)
+    gridW, gridH = tonumber(gridW) or INV.GRID_W, tonumber(gridH) or INV.GRID_H
+    for y = 1, gridH - h + 1 do
+        for x = 1, gridW - w + 1 do
+            if INV.IsAreaFree(items, x, y, w, h, nil, gridW, gridH) then return x, y end
         end
     end
 end
 
-function INV.BroadcastContainerSync(ent)
-    if not IsValid(ent) then return end
-    local pos = ent:GetPos()
-    local range = (INV.CONTAINER_DIST * 3) ^ 2
-    local recipients = {}
-    for _, p in player.Iterator() do
-        if IsValid(p) and p:GetPos():DistToSqr(pos) < range then
-            recipients[#recipients + 1] = p
-        end
-    end
-    if not recipients[1] then return end
-
-    net.Start("container_sync")
-        net.WriteEntity(ent)
-        net.WriteFloat(ent:GetCurrentWeight())
-        net.WriteTable(ent.ContainerItems or {})
-    net.Send(recipients)
+local uidCounter = 0
+local function newUID()
+    uidCounter = (uidCounter + 1) % 1000000000
+    return string.format("%x_%x_%x", math.floor((CurTime and CurTime() or os.clock()) * 1000), uidCounter, math.random(0, 0xFFFFFF))
 end
 
-----------------------------------------------------------------
--- SERVER
-----------------------------------------------------------------
-if SERVER then
-    AddCSLuaFile()
+local function copyValue(value, depth)
+    if depth > INV.MAX_ITEM_DATA_DEPTH then return nil end
+    local kind = type(value)
+    if kind == "string" then return string.sub(value, 1, 256) end
+    if kind == "number" or kind == "boolean" then return value end
+    if kind ~= "table" then return nil end
+    local out = {}
+    for key, child in pairs(value) do
+        if (type(key) == "string" or type(key) == "number") and #out < 32 then
+            out[key] = copyValue(child, depth + 1)
+        end
+    end
+    return out
+end
 
-    local NET_STRINGS = {
-        "inventory_sync", "inventory_use", "inventory_use_result",
-        "inventory_drop", "inventory_drop_result",
-        "inventory_move",
-        "inventory_spawn_item", "inventory_spawn_container",
-        "container_open", "container_sync",
-        "container_move_to_inv", "container_move_to_cont",
-        "container_admin_setpass"
+local function normalizeItem(item, keepUID)
+    if type(item) ~= "table" or type(item.id) ~= "string" or not INV.GetItemDef(item.id) then return nil end
+    local w, h = INV.GetItemSize(item)
+    local amount = math.floor(tonumber(item.amount) or 1)
+    amount = math.max(1, math.min(INV.GetStackSize(item), amount))
+    return {
+        uid = keepUID and type(item.uid) == "string" and item.uid or newUID(),
+        id = item.id,
+        amount = amount,
+        x = math.max(1, math.floor(tonumber(item.x) or 1)),
+        y = math.max(1, math.floor(tonumber(item.y) or 1)),
+        used = item.used == true,
+        data = copyValue(item.data, 0),
+        _w = w, _h = h
     }
-    for _, n in ipairs(NET_STRINGS) do util.AddNetworkString(n) end
+end
 
-    local function Notify(ply, msg)
-        if IsValid(ply) then ply:ChatPrint("[Inventory] " .. tostring(msg)) end
+local function stripItem(item)
+    return {
+        uid = item.uid, id = item.id, amount = item.amount or 1,
+        x = item.x, y = item.y, used = item.used == true,
+        data = copyValue(item.data, 0)
+    }
+end
+
+local function sanitizeList(items)
+    local result = {}
+    for _, item in ipairs(items or {}) do
+        if item.uid and item.id then result[#result + 1] = stripItem(item) end
     end
+    return result
+end
 
-    function INV.InitPlayer(ply)
-        if not IsValid(ply) then return end
-        ply.Inventory       = ply.Inventory or {}
-        ply.ContainerAccess = ply.ContainerAccess or {}
+local function ensureList(items)
+    items = type(items) == "table" and items or {}
+    for index = #items, 1, -1 do
+        local item = normalizeItem(items[index], true)
+        if item then items[index] = item else table.remove(items, index) end
     end
+    return items
+end
 
-    function INV.SyncInventory(ply)
-        if not IsValid(ply) then return end
-        net.Start("inventory_sync")
-            net.WriteTable(ply.Inventory or {})
-        net.Send(ply)
+local function findIndex(items, reference)
+    if type(reference) == "number" then return items[reference] and reference or nil end
+    if type(reference) ~= "string" then return nil end
+    for index, item in ipairs(items or {}) do
+        if item.uid == reference then return index end
     end
+end
 
-    function INV.AddItem(ply, itemOrID)
-        if not IsValid(ply) then return false end
-        local itemID = type(itemOrID) == "string" and itemOrID or (IsValid(itemOrID) and itemOrID:GetItemID())
-        if not itemID or itemID == "" or not Psalm.Items[itemID] then return false end
+function INV.GetItem(items, reference)
+    local index = findIndex(items, reference)
+    return index and items[index], index
+end
 
-        local inv = ply.Inventory
-        if not inv then INV.InitPlayer(ply); inv = ply.Inventory end
+local function initInventory(ply)
+    ply.Inventory = ensureList(ply.Inventory)
+    ply.ContainerAccess = ply.ContainerAccess or setmetatable({}, {__mode = "k"})
+    ply.InventoryRevision = tonumber(ply.InventoryRevision) or 0
+    return ply.Inventory
+end
 
-        local w, h   = INV.GetItemSize({ id = itemID })
-        local fx, fy = INV.FindFreeSlot(inv, w, h, INV.GRID_W, INV.GRID_H)
-        if not fx then return false end
+if SERVER then
+    local NET = {
+        "inventory_sync", "inventory_use_result", "inventory_drop_result",
+        "inventory_spawn_item", "inventory_spawn_container", "container_open", "container_sync",
+        "container_move_to_inv", "container_move_to_cont", "container_admin_setpass",
+        "Psalm.Inv.Action"
+    }
+    for _, name in ipairs(NET) do util.AddNetworkString(name) end
 
-        table.insert(inv, { id = itemID, x = fx, y = fy, used = false })
-        INV.SyncInventory(ply)
+    local cooldowns = setmetatable({}, {__mode = "k"})
+    local function allowed(ply, key, delay)
+        local now = CurTime()
+        cooldowns[ply] = cooldowns[ply] or {}
+        if (cooldowns[ply][key] or 0) > now then return false end
+        cooldowns[ply][key] = now + delay
         return true
     end
 
-    function INV.RemoveItem(ply, index)
-        if not IsValid(ply) then return nil end
-        local inv = ply.Inventory
-        if not inv or not inv[index] then return nil end
-        local data = table.remove(inv, index)
-        INV.SyncInventory(ply)
-        return data
+    local function notify(ply, text)
+        if IsValid(ply) then ply:ChatPrint("[Inventory] " .. tostring(text)) end
     end
 
-    function INV.HasItem(ply, itemID)
+    local function sync(ply)
+        if not IsValid(ply) then return end
+        local items = initInventory(ply)
+        ply.InventoryRevision = ply.InventoryRevision + 1
+        net.Start("inventory_sync")
+            net.WriteTable(sanitizeList(items))
+        net.Send(ply)
+    end
+    INV.SyncInventory = sync
+
+    function INV.InitPlayer(ply)
+        if not IsValid(ply) then return end
+        initInventory(ply)
+    end
+
+    local function itemFromInput(itemOrID, amount, data)
+        if type(itemOrID) == "table" then
+            local item = normalizeItem(itemOrID, true)
+            if item then item.amount = math.max(1, math.floor(tonumber(amount) or item.amount)) end
+            return item
+        end
+        if IsValid(itemOrID) and itemOrID.GetItemID then
+            local entity = itemOrID
+            itemOrID = entity:GetItemID()
+            amount = amount or (entity.GetAmount and entity:GetAmount())
+            data = data or entity.ItemData
+        end
+        if type(itemOrID) ~= "string" or not INV.GetItemDef(itemOrID) then return nil end
+        return normalizeItem({id = itemOrID, amount = amount or 1, data = data}, false)
+    end
+
+    local function mergeInto(items, item)
+        local maxStack = INV.GetStackSize(item)
+        for _, target in ipairs(items) do
+            if target.id == item.id and not target.used and not item.used and target.amount < maxStack then
+                local moved = math.min(item.amount, maxStack - target.amount)
+                target.amount = target.amount + moved
+                item.amount = item.amount - moved
+                if item.amount <= 0 then return true end
+            end
+        end
+        return item.amount <= 0
+    end
+
+    function INV.AddItem(ply, itemOrID, amount, data)
+        if not IsValid(ply) then return false end
+        local item = itemFromInput(itemOrID, amount, data)
+        if not item then return false end
+        local items = initInventory(ply)
+        local before = {}
+        for index, current in ipairs(items) do before[index] = table.Copy(current) end
+        mergeInto(items, item)
+        while item.amount > 0 do
+            local chunk = math.min(item.amount, INV.GetStackSize(item))
+            local copy = normalizeItem({id = item.id, amount = chunk, data = item.data}, false)
+            local w, h = INV.GetItemSize(copy)
+            local x, y = INV.FindFreeSlot(items, w, h, INV.GRID_W, INV.GRID_H)
+            if not x then
+                for index = #items, 1, -1 do items[index] = nil end
+                for index, current in ipairs(before) do items[index] = current end
+                return false
+            end
+            copy.x, copy.y = x, y
+            items[#items + 1] = copy
+            item.amount = item.amount - chunk
+        end
+        sync(ply)
+        return true
+    end
+
+    function INV.RemoveItem(ply, reference, amount)
+        if not IsValid(ply) then return nil end
+        local items = initInventory(ply)
+        local index = findIndex(items, reference)
+        if not index then return nil end
+        local item = items[index]
+        amount = math.max(1, math.floor(tonumber(amount) or item.amount or 1))
+        local removed = stripItem(item)
+        removed.amount = math.min(amount, item.amount or 1)
+        item.amount = (item.amount or 1) - removed.amount
+        if item.amount <= 0 then table.remove(items, index) end
+        sync(ply)
+        return removed
+    end
+
+    function INV.HasItem(ply, itemID, amount)
+        local total = 0
         for _, item in ipairs(ply.Inventory or {}) do
-            if item.id == itemID then return true end
+            if item.id == itemID then
+                total = total + (item.amount or 1)
+                if not amount or total >= amount then return true end
+            end
         end
         return false
     end
 
-    function INV.EquipItem(ply, item)
-        if not IsValid(ply) or not item or item.used then return false end
-        local def = Psalm.Items[item.id]
+    local function useItem(ply, item)
+        local def = INV.GetItemDef(item.id)
         if not def then return false end
-        if def.CanUse and not def.CanUse(ply) then
-            if def.CanUseSay then Notify(ply, def.CanUseSay) end
+        if def.CanUse and def.CanUse(ply, item) == false then
+            if def.CanUseSay then notify(ply, def.CanUseSay) end
             return false
         end
-        if def.EquipFunction then
-            def.EquipFunction(ply, item)
-        elseif def.UseFunction then
-            def.UseFunction(ply, item)
-        elseif item.id:sub(1, 7) == "weapon_" then
-            ply:Give(item.id)
+        if INV.GetItemType(item) == "permanent" then
+            if item.used then
+                if def.UnequipFunction then def.UnequipFunction(ply, item)
+                elseif item.id:sub(1, 7) == "weapon_" and ply:HasWeapon(item.id) then ply:StripWeapon(item.id) end
+                item.used = false
+            else
+                if def.EquipFunction then def.EquipFunction(ply, item)
+                elseif def.UseFunction then def.UseFunction(ply, item)
+                elseif item.id:sub(1, 7) == "weapon_" then ply:Give(item.id) end
+                item.used = true
+            end
+            return true
         end
-        item.used = true
-        INV.SyncInventory(ply)
+        if def.UseFunction and def.UseFunction(ply, item) == false then return false end
         return true
     end
 
+    function INV.EquipItem(ply, item)
+        return item and useItem(ply, item) or false
+    end
+
     function INV.UnequipItem(ply, item)
-        if not IsValid(ply) or not item or not item.used then return end
-        local def = Psalm.Items[item.id]
-        if def and def.UnequipFunction then
-            def.UnequipFunction(ply, item)
-        elseif item.id and item.id:sub(1, 7) == "weapon_" then
-            if ply:HasWeapon(item.id) then ply:StripWeapon(item.id) end
-        end
-        item.used = false
-        INV.SyncInventory(ply)
+        if item and item.used then item.used = true; return useItem(ply, item) end
+        return false
     end
 
-    function INV.SpawnItem(pos, itemID)
-        if not Psalm.Items[itemID] then return end
-        local e = ents.Create("ps_item")
-        if not IsValid(e) then
-            print("[Psalm.Inv] Failed to create ps_item — entity registered?")
-            return
-        end
-        e:SetPos(pos)
-        e:SetItemID(itemID)
-        e:Spawn()
-        e:Activate()
-        return e
+    function INV.SpawnItem(pos, itemID, amount, data)
+        if not INV.GetItemDef(itemID) then return end
+        local entity = ents.Create("ps_item")
+        if not IsValid(entity) then return end
+        entity:SetPos(pos)
+        entity:SetItemID(itemID)
+        entity:SetAmount(math.max(1, math.floor(tonumber(amount) or 1)))
+        entity.ItemData = copyValue(data, 0)
+        entity:Spawn(); entity:Activate()
+        return entity
     end
 
-    function INV.SpawnContainer(pos, contID)
-        if not Psalm.Containers[contID] then return end
-        local e = ents.Create("ps_container")
-        if not IsValid(e) then
-            print("[Psalm.Inv] Failed to create ps_container — entity registered?")
-            return
-        end
-        e:SetPos(pos)
-        e:SetContainerID(contID)
-        e:Spawn()
-        e:Activate()
-        return e
+    function INV.SpawnContainer(pos, containerID)
+        if not INV.GetContainerDef(containerID) then return end
+        local entity = ents.Create("ps_container")
+        if not IsValid(entity) then return end
+        entity:SetPos(pos); entity:SetContainerID(containerID)
+        entity:Spawn(); entity:Activate()
+        return entity
     end
 
-    ------------------------------------------------------------
-    -- Containers
-    ------------------------------------------------------------
+    local function containerItems(ent)
+        if not IsValid(ent) then return nil end
+        ent.ContainerItems = ensureList(ent.ContainerItems or ent.Inventory)
+        ent.Inventory = ent.ContainerItems
+        return ent.ContainerItems
+    end
 
-    function INV.OpenContainer(ply, ent, skipPasswordCheck)
-        if not IsValid(ply) or not IsValid(ent) then return end
-        if ply:GetPos():DistToSqr(ent:GetPos()) > INV.CONTAINER_DIST_SQR then return end
+    local function validContainer(ply, ent, requireAccess)
+        if not IsValid(ply) or not IsValid(ent) or not ent.GetContainerID or not ent.GetPos then return false end
+        if ply:GetPos():DistToSqr(ent:GetPos()) > INV.CONTAINER_DIST_SQR then return false end
+        local def = INV.GetContainerDef(ent:GetContainerID())
+        if not def or not containerItems(ent) then return false end
+        local password = ent.GetPassword and ent:GetPassword() or ""
+        if requireAccess and password ~= "" and not (ply.ContainerAccess and ply.ContainerAccess[ent]) then return false end
+        return true, def
+    end
 
-        local def = Psalm.Containers[ent:GetContainerID()]
-        if not def then return end
-
-        local pass      = ent.GetPassword and ent:GetPassword() or ""
-        local hasAccess = ply.ContainerAccess and ply.ContainerAccess[ent]
-
-        if not skipPasswordCheck and pass ~= "" and not hasAccess then
-            net.Start("container_open")
-                net.WriteEntity(ent)
-                net.WriteBool(true)
-                net.WriteString(def.name or "Container")
-                net.WriteString("")
-            net.Send(ply)
-            return
+    function INV.BroadcastContainerSync(ent)
+        if not IsValid(ent) or not ent.GetPos or not ent.GetCurrentWeight then return end
+        local pos, recipients = ent:GetPos(), {}
+        local password = ent.GetPassword and ent:GetPassword() or ""
+        for _, ply in player.Iterator() do
+            if IsValid(ply) and ply:GetPos():DistToSqr(pos) < (INV.CONTAINER_DIST * 3) ^ 2 and
+                (password == "" or (ply.ContainerAccess and ply.ContainerAccess[ent])) then
+                recipients[#recipients + 1] = ply
+            end
         end
-
-        net.Start("container_open")
+        if not recipients[1] then return end
+        net.Start("container_sync")
             net.WriteEntity(ent)
-            net.WriteBool(false)
-            net.WriteString(def.name or "Container")
-            net.WriteBool(def.loot or false)
             net.WriteFloat(ent:GetCurrentWeight())
-            net.WriteFloat(ent:GetMaxWeight())
-            net.WriteTable(ent.ContainerItems or {})
-        net.Send(ply)
+            net.WriteTable(sanitizeList(containerItems(ent) or {}))
+        net.Send(recipients)
     end
 
-    ------------------------------------------------------------
-    -- Hooks
-    ------------------------------------------------------------
-
-    hook.Add("PlayerInitialSpawn", "Psalm.Inv_Init", function(ply)
-        INV.InitPlayer(ply)
-        timer.Simple(0, function() if IsValid(ply) then INV.SyncInventory(ply) end end)
-    end)
-
-    hook.Add("PlayerSpawn", "Psalm.Inv_ResetEquipped", function(ply)
-        for _, item in ipairs(ply.Inventory or {}) do
-            if item.used then INV.UnequipItem(ply, item) end
+    function INV.OpenContainer(ply, ent, skipPassword)
+        local ok, def = validContainer(ply, ent, false)
+        if not ok then return false end
+        local password = ent.GetPassword and ent:GetPassword() or ""
+        local hasAccess = ply.ContainerAccess and ply.ContainerAccess[ent]
+        if not skipPassword and password ~= "" and not hasAccess then
+            net.Start("container_open")
+                net.WriteEntity(ent); net.WriteBool(true); net.WriteString(def.name or "Container"); net.WriteString("")
+            net.Send(ply)
+            return false
         end
-        INV.SyncInventory(ply)
-    end)
+        ply.ContainerAccess = ply.ContainerAccess or setmetatable({}, {__mode = "k"})
+        ply.ContainerAccess[ent] = true
+        net.Start("container_open")
+            net.WriteEntity(ent); net.WriteBool(false); net.WriteString(def.name or "Container")
+            net.WriteBool(def.loot == true); net.WriteFloat(ent:GetCurrentWeight())
+            net.WriteFloat(ent.GetMaxWeight and ent:GetMaxWeight() or def.maxWeight or 100)
+            net.WriteTable(sanitizeList(containerItems(ent)))
+        net.Send(ply)
+        return true
+    end
 
-    hook.Add("PlayerDisconnected", "Psalm.Inv_Cleanup", function(ply)
-        ply.ContainerAccess = nil
-    end)
+    local function sendResult(ply, name, value)
+        net.Start(name); net.WriteBool(value == true); net.Send(ply)
+    end
 
-    ------------------------------------------------------------
-    -- Concommands
-    ------------------------------------------------------------
+    local function moveItem(ply, sourceItems, targetItems, item, targetW, targetH, x, y, targetEnt)
+        local sourceIndex = findIndex(sourceItems, item.uid)
+        if not sourceIndex then return false end
+        local source = sourceItems[sourceIndex]
+        local def = INV.GetItemDef(source.id)
+        if not def or source.used then return false end
 
-    concommand.Add("inventory_spawn", function(ply, _, args)
-        local pos
-        if IsValid(ply) then
-            local tr = ply:GetEyeTrace()
-            pos = tr.HitPos + tr.HitNormal * 10
-        else
-            pos = Vector(0, 0, 0)
+        if targetEnt and targetEnt.CanHoldItem and not targetEnt:CanHoldItem(def, source.amount) then
+            notify(ply, "Контейнер перегружен.")
+            return false
         end
-        INV.SpawnItem(pos, args[1] or "item_healthkit")
-    end)
 
-    concommand.Add("container_spawn", function(ply, _, args)
-        local pos
-        if IsValid(ply) then
-            local tr = ply:GetEyeTrace()
-            pos = tr.HitPos + tr.HitNormal * 10
-        else
-            pos = Vector(0, 0, 0)
+        local w, h = INV.GetItemSize(source)
+        if not INV.IsAreaFree(targetItems, x, y, w, h, nil, targetW, targetH) then return false end
+        local movedItem = normalizeItem({id = source.id, amount = source.amount, x = x, y = y, data = source.data}, false)
+        targetItems[#targetItems + 1] = movedItem
+        table.remove(sourceItems, sourceIndex)
+        return true
+    end
+
+    local function transfer(ply, ent, uid, x, y, toContainer)
+        local ok = validContainer(ply, ent, true)
+        if not ok then return false end
+        if toContainer and ent.GetLootMode and ent:GetLootMode() then return false end
+        local inventory = initInventory(ply)
+        local target = containerItems(ent)
+        local gw, gh = INV.GRID_W, INV.GRID_H
+        if ent.GetGridSize then gw, gh = ent:GetGridSize() end
+        local sourceItems, targetItems = toContainer and inventory or target, toContainer and target or inventory
+        local item = INV.GetItem(sourceItems, uid)
+        if not item then return false end
+        local tw, th = toContainer and gw or INV.GRID_W, toContainer and gh or INV.GRID_H
+        if x < 1 or y < 1 then
+            local w, h = INV.GetItemSize(item)
+            x, y = INV.FindFreeSlot(targetItems, w, h, tw, th)
         end
-        local e = INV.SpawnContainer(pos, args[1] or "cont_woodbox")
-        print("[DBG] container_spawn →", e, "valid=", IsValid(e))
-    end)
+        if not x then notify(ply, "Нет места."); return false end
+        if not moveItem(ply, sourceItems, targetItems, item, tw, th, x, y, toContainer and ent or nil) then return false end
+        sync(ply); INV.BroadcastContainerSync(ent)
+        return true
+    end
 
-    concommand.Add("container_setpass", function(ply, _, args)
-        if not IsValid(ply) or not ply:IsAdmin() then return end
-        local ent = ply:GetEyeTrace().Entity
-        if not IsValid(ent) or not ent.SetPassword then
-            Notify(ply, "Look at a container.")
-            return
+    local function dropItem(ply, uid)
+        local items = initInventory(ply)
+        local item, index = INV.GetItem(items, uid)
+        if not item or not index then return false end
+        local tr = ply:GetEyeTrace()
+        if not tr or not tr.HitPos then return false end
+        local dropped = INV.SpawnItem(tr.HitPos + tr.HitNormal * 10, item.id, item.amount, item.data)
+        if not IsValid(dropped) then return false end
+        if item.used then useItem(ply, item) end
+        table.remove(items, index); sync(ply)
+        return true
+    end
+
+    local function processAction(ply, action)
+        if not IsValid(ply) or not allowed(ply, action, action == "move" and 0.08 or 0.15) then return false end
+        if action == "move" then
+            local scope = net.ReadString(); local ent = scope == "container" and net.ReadEntity() or nil
+            local uid, x, y = net.ReadString(), net.ReadUInt(8), net.ReadUInt(8)
+            if scope == "player" then
+                local item = INV.GetItem(initInventory(ply), uid)
+                if item then
+                    local w, h = INV.GetItemSize(item)
+                    if INV.IsAreaFree(ply.Inventory, x, y, w, h, findIndex(ply.Inventory, uid), INV.GRID_W, INV.GRID_H) then
+                        item.x, item.y = x, y; sync(ply); return true
+                    end
+                end
+            elseif scope == "container" then
+                local item = ent and containerItems(ent) and INV.GetItem(containerItems(ent), uid)
+                local gw, gh = INV.GRID_W, INV.GRID_H
+                if ent and ent.GetGridSize then gw, gh = ent:GetGridSize() end
+                if item and validContainer(ply, ent, true) then
+                    local w, h = INV.GetItemSize(item)
+                    if INV.IsAreaFree(containerItems(ent), x, y, w, h, findIndex(containerItems(ent), uid), gw, gh) then
+                        item.x, item.y = x, y; INV.BroadcastContainerSync(ent); return true
+                    end
+                end
+            end
+        elseif action == "use" then
+            local item = INV.GetItem(initInventory(ply), net.ReadString())
+            if item and useItem(ply, item) then
+                if INV.GetItemType(item) ~= "permanent" then INV.RemoveItem(ply, item.uid, 1) else sync(ply) end
+                sendResult(ply, "inventory_use_result", true); return true
+            end
+        elseif action == "drop" then
+            local ok = dropItem(ply, net.ReadString()); sendResult(ply, "inventory_drop_result", ok); return ok
+        elseif action == "take" or action == "put" then
+            local ent, uid, x, y = net.ReadEntity(), net.ReadString(), net.ReadUInt(8), net.ReadUInt(8)
+            return transfer(ply, ent, uid, x, y, action == "put")
+        elseif action == "open" then
+            local ent, password = net.ReadEntity(), net.ReadString()
+            if not allowed(ply, "password", 0.5) then return false end
+            local ok, def = validContainer(ply, ent, false)
+            if not ok then return false end
+            local actual = ent.GetPassword and ent:GetPassword() or ""
+            if actual ~= "" and actual ~= password then
+                net.Start("container_open"); net.WriteEntity(ent); net.WriteBool(true); net.WriteString(def.name or "Container"); net.WriteString("Неверный пароль"); net.Send(ply)
+                return false
+            end
+            ply.ContainerAccess = ply.ContainerAccess or setmetatable({}, {__mode = "k"}); ply.ContainerAccess[ent] = true
+            return INV.OpenContainer(ply, ent, true)
         end
-        ent:SetPassword(args[1] or "")
-        Notify(ply, "Password updated")
-    end)
+        return false
+    end
 
-    ------------------------------------------------------------
-    -- Net receivers (SERVER)
-    ------------------------------------------------------------
+    net.Receive("Psalm.Inv.Action", function(_, ply) processAction(ply, net.ReadString()) end)
+
+    -- Legacy wire format retained for schema addons and older client files.
+    net.Receive("inventory_use", function(_, ply)
+        local index = net.ReadUInt(16)
+        local item = IsValid(ply) and initInventory(ply)[index]
+        if not item or not allowed(ply, "use", 0.15) or not useItem(ply, item) then return end
+        if INV.GetItemType(item) ~= "permanent" then INV.RemoveItem(ply, item.uid, 1) else sync(ply) end
+        sendResult(ply, "inventory_use_result", true)
+    end)
+    net.Receive("inventory_move", function(_, ply)
+        local index, x, y = net.ReadUInt(16), net.ReadUInt(8), net.ReadUInt(8)
+        local items = IsValid(ply) and initInventory(ply)
+        local item = items and items[index]
+        if item and allowed(ply, "move", 0.08) then
+            local w, h = INV.GetItemSize(item)
+            if INV.IsAreaFree(items, x, y, w, h, index, INV.GRID_W, INV.GRID_H) then item.x, item.y = x, y; sync(ply) end
+        end
+    end)
+    net.Receive("inventory_drop", function(_, ply)
+        local index = net.ReadUInt(16)
+        local item = IsValid(ply) and initInventory(ply)[index]
+        if item and allowed(ply, "drop", 0.15) then sendResult(ply, "inventory_drop_result", dropItem(ply, item.uid)) end
+    end)
+    net.Receive("container_open", function(_, ply)
+        local ent, password = net.ReadEntity(), net.ReadString()
+        if not allowed(ply, "password", 0.5) then return end
+        local ok, def = validContainer(ply, ent, false); if not ok then return end
+        local actual = ent.GetPassword and ent:GetPassword() or ""
+        if actual ~= "" and actual ~= password then
+            net.Start("container_open"); net.WriteEntity(ent); net.WriteBool(true); net.WriteString(def.name or "Container"); net.WriteString("Неверный пароль"); net.Send(ply); return
+        end
+        ply.ContainerAccess = ply.ContainerAccess or setmetatable({}, {__mode = "k"}); ply.ContainerAccess[ent] = true; INV.OpenContainer(ply, ent, true)
+    end)
+    net.Receive("container_move_to_inv", function(_, ply)
+        local ent, index, x, y = net.ReadEntity(), net.ReadUInt(16), net.ReadUInt(8), net.ReadUInt(8)
+        local items = IsValid(ent) and containerItems(ent)
+        local item = items and items[index]
+        if item and allowed(ply, "take", 0.15) then transfer(ply, ent, item.uid, x, y, false) end
+    end)
+    net.Receive("container_move_to_cont", function(_, ply)
+        local ent, index, x, y = net.ReadEntity(), net.ReadUInt(16), net.ReadUInt(8), net.ReadUInt(8)
+        local items = IsValid(ply) and initInventory(ply)
+        local item = items and items[index]
+        if item and allowed(ply, "put", 0.15) then transfer(ply, ent, item.uid, x, y, true) end
+    end)
 
     net.Receive("inventory_spawn_item", function(_, ply)
         if not IsValid(ply) or not ply:IsAdmin() then return end
-        local id = net.ReadString()
-        if not Psalm.Items[id] then return end
-        local tr = ply:GetEyeTrace()
-        INV.SpawnItem(tr.HitPos + tr.HitNormal * 10, id)
+        local id = net.ReadString(); if not INV.GetItemDef(id) then return end
+        local tr = ply:GetEyeTrace(); INV.SpawnItem(tr.HitPos + tr.HitNormal * 10, id)
     end)
-
     net.Receive("inventory_spawn_container", function(_, ply)
         if not IsValid(ply) or not ply:IsAdmin() then return end
-        local id = net.ReadString()
-        if not Psalm.Containers[id] then return end
-        local tr = ply:GetEyeTrace()
-        INV.SpawnContainer(tr.HitPos + tr.HitNormal * 10, id)
+        local id = net.ReadString(); if not INV.GetContainerDef(id) then return end
+        local tr = ply:GetEyeTrace(); INV.SpawnContainer(tr.HitPos + tr.HitNormal * 10, id)
     end)
 
-    net.Receive("inventory_use", function(_, ply)
-        if not IsValid(ply) then return end
-        local idx = net.ReadUInt(16)
-        local inv = ply.Inventory
-        if not inv or not inv[idx] then return end
-        local item = inv[idx]
-        local def  = Psalm.Items[item.id]
-        if not def then return end
-
-        if INV.GetItemType(item) == "permanent" then
-            if item.used then
-                INV.UnequipItem(ply, item)
-            else
-                INV.EquipItem(ply, item)
-            end
-            INV.SyncInventory(ply)
-        else
-            if def.CanUse and not def.CanUse(ply) then
-                if def.CanUseSay then Notify(ply, def.CanUseSay) end
-                return
-            end
-            if def.UseFunction then def.UseFunction(ply) end
-            table.remove(inv, idx)
-            INV.SyncInventory(ply)
-        end
-
-        net.Start("inventory_use_result"); net.WriteBool(true); net.Send(ply)
+    concommand.Add("inventory_open", function() end)
+    concommand.Add("inventory_spawn", function(ply, _, args)
+        if IsValid(ply) and not ply:IsAdmin() then return end
+        local pos = IsValid(ply) and (ply:GetEyeTrace().HitPos + ply:GetEyeTrace().HitNormal * 10) or Vector(0, 0, 0)
+        INV.SpawnItem(pos, args[1], tonumber(args[2]) or 1)
     end)
-
-    net.Receive("inventory_move", function(_, ply)
-        if not IsValid(ply) then return end
-        local idx = net.ReadUInt(16)
-        local tx  = net.ReadUInt(8)
-        local ty  = net.ReadUInt(8)
-
-        local inv = ply.Inventory
-        if not inv or not inv[idx] then return end
-
-        local item = inv[idx]
-        local w, h = INV.GetItemSize(item)
-        if INV.IsAreaFree(inv, tx, ty, w, h, idx, INV.GRID_W, INV.GRID_H) then
-            item.x, item.y = tx, ty
-        end
-        INV.SyncInventory(ply)
+    concommand.Add("container_spawn", function(ply, _, args)
+        if IsValid(ply) and not ply:IsAdmin() then return end
+        local pos = IsValid(ply) and (ply:GetEyeTrace().HitPos + ply:GetEyeTrace().HitNormal * 10) or Vector(0, 0, 0)
+        INV.SpawnContainer(pos, args[1])
     end)
-
-    net.Receive("inventory_drop", function(_, ply)
-        if not IsValid(ply) then return end
-        local idx = net.ReadUInt(16)
-        local inv = ply.Inventory
-        if not inv or not inv[idx] then return end
-
-        local item = inv[idx]
-        if item.used then INV.UnequipItem(ply, item) end
-
-        local def = Psalm.Items[item.id]
-        if def then
-            local tr = ply:GetEyeTrace()
-            INV.SpawnItem(tr.HitPos + tr.HitNormal * 10, item.id)
-        end
-
-        table.remove(inv, idx)
-        INV.SyncInventory(ply)
-        net.Start("inventory_drop_result"); net.WriteBool(true); net.Send(ply)
-    end)
-
-    net.Receive("container_open", function(_, ply)
-        local ent  = net.ReadEntity()
-        local pass = net.ReadString()
-        if not IsValid(ent) then return end
-        if not IsValid(ply) then return end
-        if ply:GetPos():DistToSqr(ent:GetPos()) > INV.CONTAINER_DIST_SQR then return end
-
-        local def = Psalm.Containers[ent:GetContainerID()]
-        if not def then return end
-
-        if ent:GetPassword() == pass then
-            ply.ContainerAccess = ply.ContainerAccess or {}
-            ply.ContainerAccess[ent] = true
-            INV.OpenContainer(ply, ent, true)
-        else
-            net.Start("container_open")
-                net.WriteEntity(ent)
-                net.WriteBool(true)
-                net.WriteString(def.name or "Container")
-                net.WriteString("Неверный пароль")
-            net.Send(ply)
-        end
-    end)
-
-    net.Receive("container_move_to_inv", function(_, ply)
-        if not IsValid(ply) then return end
-        local ent = net.ReadEntity()
-        local idx = net.ReadUInt(16)
-        local tx  = net.ReadUInt(8)
-        local ty  = net.ReadUInt(8)
-        if not IsValid(ent) then return end
-        if ply:GetPos():DistToSqr(ent:GetPos()) > INV.CONTAINER_DIST_SQR then return end
-
-        local inv = ply.Inventory
-        if not inv then INV.InitPlayer(ply); inv = ply.Inventory end
-
-        local itemData = ent:RemoveItem(idx)
-        if not itemData then return end
-
-        local w, h = INV.GetItemSize(itemData)
-
-        if tx < 1 or ty < 1 or not INV.IsAreaFree(inv, tx, ty, w, h, nil, INV.GRID_W, INV.GRID_H) then
-            local fx, fy = INV.FindFreeSlot(inv, w, h, INV.GRID_W, INV.GRID_H)
-            if not fx then
-                ent:AddItem(itemData)
-                Notify(ply, "Инвентарь полон.")
-                return
-            end
-            tx, ty = fx, fy
-        end
-
-        itemData.x, itemData.y = tx, ty
-        itemData.used = itemData.used or false
-        table.insert(inv, itemData)
-
-        INV.SyncInventory(ply)
-        INV.BroadcastContainerSync(ent)
-    end)
-
-    net.Receive("container_move_to_cont", function(_, ply)
-        if not IsValid(ply) then return end
-        local ent = net.ReadEntity()
-        local idx = net.ReadUInt(16)
-        local tx  = net.ReadUInt(8)
-        local ty  = net.ReadUInt(8)
-
-        if not IsValid(ent) then return end
-        if ply:GetPos():DistToSqr(ent:GetPos()) > INV.CONTAINER_DIST_SQR then return end
-        if ent:GetLootMode() then return end
-
-        local inv = ply.Inventory
-        if not inv or not inv[idx] then return end
-
-        local itemData = inv[idx]
-        local def = Psalm.Items[itemData.id]
-        if not def then return end
-        if not ent:CanHoldItem(def) then
-            Notify(ply, "Контейнер перегружен.")
-            return
-        end
-
-        if itemData.used then INV.UnequipItem(ply, itemData) end
-
-        local gw, gh = ent:GetGridSize()
-        local w, h   = INV.GetItemSize(itemData)
-
-        if tx < 1 or ty < 1 or not INV.IsAreaFree(ent.ContainerItems, tx, ty, w, h, nil, gw, gh) then
-            local fx, fy = INV.FindFreeSlot(ent.ContainerItems, w, h, gw, gh)
-            if not fx then
-                Notify(ply, "Нет места в контейнере.")
-                return
-            end
-            tx, ty = fx, fy
-        end
-
-        table.remove(inv, idx)
-        itemData.x, itemData.y = tx, ty
-        table.insert(ent.ContainerItems, itemData)
-
-        INV.SyncInventory(ply)
-        INV.BroadcastContainerSync(ent)
-    end)
-
-    net.Receive("container_admin_setpass", function(_, ply)
+    concommand.Add("container_setpass", function(ply, _, args)
         if not IsValid(ply) or not ply:IsAdmin() then return end
-        local ent  = net.ReadEntity()
-        local pass = net.ReadString()
-        if IsValid(ent) and ent.SetPassword then ent:SetPassword(pass) end
+        local ent = ply:GetEyeTrace().Entity
+        if not IsValid(ent) or not ent.SetPassword then notify(ply, "Посмотрите на контейнер."); return end
+        ent:SetPassword(string.sub(args[1] or "", 1, 128))
+        for _, target in player.Iterator() do if IsValid(target) and target.ContainerAccess then target.ContainerAccess[ent] = nil end end
     end)
 
-----------------------------------------------------------------
--- CLIENT
-----------------------------------------------------------------
-elseif CLIENT then
-
-    local CELL_SIZE = 64
-    INV.CELL_SIZE = CELL_SIZE
-
-    local DRAG_ID = "ps_inv_drag"
-
-    ----------------------------------------------------------------
-    -- Fonts
-    ----------------------------------------------------------------
-    local existing_fonts = {}
-    function ARCreateFont(name, font, size, weight, opaque, strike)
-        font   = font or "Tahoma"
-        weight = weight or 500
-        local base = {
-            font = font, size = size, weight = weight,
-            blursize = 0, scanlines = 0, antialias = true,
-            extended = true, rotary = strike,
-        }
-        surface.CreateFont(name,             table.Merge(table.Copy(base), { additive = false }))
-        surface.CreateFont(name .. "_bright", table.Merge(table.Copy(base), { blursize = 4, scanlines = 2 }))
-        surface.CreateFont(name .. "_active", table.Merge(table.Copy(base), { blursize = 6, scanlines = 2 }))
-        existing_fonts[name] = font
-        existing_fonts[name .. "_bright"] = font
-        existing_fonts[name .. "_active"] = font
-    end
-
-    local OCR, CONDENSED = "OCR A Becker RUS-LAT", "Roboto Condensed Light"
-    ARCreateFont("ar_beck16",   OCR,       16)
-    ARCreateFont("ar_beck20",   OCR,       20)
-    ARCreateFont("ar_tahoma24", "Corbel",  24, 0, true)
-    ARCreateFont("ar_holo_14",  CONDENSED, 14, 200)
-    ARCreateFont("ar_holo_20",  CONDENSED, 20, 200)
-
-    function CalcFontSize(text, font)
-        surface.SetFont(font)
-        return surface.GetTextSize(text)
-    end
-
-    function ARDrawText(x, y, text, font, color, bright, alignx, aligny, altcol)
-        local lw, lh = CalcFontSize(text, font)
-        local ofy = 0
-        if aligny == TEXT_ALIGN_CENTER then ofy = -lh / 2 end
-        if aligny == TEXT_ALIGN_BOTTOM then ofy = -lh end
-        if bright and bright > 0 then
-            local c = altcol or color
-            draw.DrawText(text, font .. "_bright", x, y + ofy,
-                Color(c.r, c.g, c.b, 255 * bright), alignx)
-        end
-        draw.DrawText(text, font, x, y + ofy,
-            Color(color.r, color.g, color.b, color.a), alignx)
-        return lw, lh
-    end
-
-    ----------------------------------------------------------------
-    -- ITEM BUTTON
-    ----------------------------------------------------------------
-
-    local ITEM_BTN = {}
-    function ITEM_BTN:Init()
-        self:Droppable(DRAG_ID)
-        self:SetText("")
-    end
-
-    function ITEM_BTN:Setup(item, index, gridPanel)
-        self.itemData    = item
-        self.sourceIndex = index
-        self.sourceGrid  = gridPanel
-
-        local def = Psalm.Items[item.id] or { name = "?", gridW = 1, gridH = 1 }
-        self.def = def
-        local w, h = INV.GetItemSize(item)
-
-        self:SetSize(w * CELL_SIZE, h * CELL_SIZE)
-        self:SetPos(((item.x or 1) - 1) * CELL_SIZE, ((item.y or 1) - 1) * CELL_SIZE)
-        self:InvalidateParent(true)
-
-        self.DoClick = function()
-            INV.InspectItem(item, index, gridPanel)
-        end
-        self.DoRightClick = function()
-            INV.ShowItemContext(item, index, gridPanel)
-        end
-    end
-
-    function ITEM_BTN:Paint(w, h)
-        local def = self.def
-        if not def then return end
-
-        local isUsed = self.itemData.used
-        local isHov  = self:IsHovered()
-        local bg
-        if isUsed then
-            bg = isHov and Color(60, 120, 60, 240) or Color(40, 90, 40, 220)
-        else
-            bg = isHov and Color(65, 68, 72, 240) or Color(45, 48, 52, 220)
-        end
-
-        draw.RoundedBox(4, 2, 2, w - 4, h - 4, bg)
-        surface.SetDrawColor(isUsed and Color(120, 255, 120, 200) or Color(80, 85, 90, 200))
-        surface.DrawOutlinedRect(2, 2, w - 4, h - 4)
-
-        if def.image then
-            surface.SetDrawColor(255, 255, 255, 255)
-            surface.SetMaterial(def.image)
-            local pad = math.min(w, h) * 0.15
-            surface.DrawTexturedRect(pad, pad, w - pad * 2, h - pad * 2)
-        end
-
-        draw.SimpleText(def.name or "?", "DermaDefault", w / 2, h - 12,
-            Color(240, 240, 240), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-
-        if isUsed then
-            draw.SimpleText("ИСПОЛЬЗУЕТСЯ", "DermaDefault", w / 2, 12,
-                Color(200, 255, 200), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-        end
-    end
-
-    vgui.Register("Psalm.Inv.ItemButton", ITEM_BTN, "DButton")
-
-    ----------------------------------------------------------------
-    -- GRID PANEL
-    ----------------------------------------------------------------
-
-    local GRID = {}
-    function GRID:Init()
-        self.gridW    = INV.GRID_W
-        self.gridH    = INV.GRID_H
-        self.items    = {}
-        self.itemBtns = {}
-        self.gridKey  = "player"
-        self:SetSize(self.gridW * CELL_SIZE, self.gridH * CELL_SIZE)
-
-        self.previewValid = false
-        self.showPreview  = false
-        self._lastHover   = 0
-
-        self:Receiver(DRAG_ID, function(recv, tbl, dropped, button)
-            self:HandleDrop(recv, tbl, dropped, button)
-        end)
-    end
-
-    function GRID:Setup(items, gw, gh, key, ent)
-        self.items   = items or {}
-        self.gridW   = gw or INV.GRID_W
-        self.gridH   = gh or INV.GRID_H
-        self.gridKey = key or "player"
-        self.ent     = ent
-        self:SetSize(self.gridW * CELL_SIZE, self.gridH * CELL_SIZE)
-        self:Rebuild()
-    end
-
-    function GRID:Rebuild()
-        for _, b in ipairs(self.itemBtns) do
-            if IsValid(b) then b:Remove() end
-        end
-        self.itemBtns = {}
-        for i, item in ipairs(self.items) do
-            local btn = vgui.Create("Psalm.Inv.ItemButton", self)
-            btn:Setup(item, i, self)
-            table.insert(self.itemBtns, btn)
-        end
-    end
-
-    function GRID:HandleDrop(recv, tbl, dropped, button)
-        if not button or not button.itemData or not button.sourceGrid then return end
-
-        local info = tbl[1]
-        local mx, my = gui.MousePos()
-        local ghostX = mx - (info._x or 0)
-        local ghostY = my - (info._y or 0)
-        local px, py = self:LocalToScreen(0, 0)
-        local cx = math.floor((ghostX - px) / CELL_SIZE) + 1
-        local cy = math.floor((ghostY - py) / CELL_SIZE) + 1
-
-        local w, h = INV.GetItemSize(button.itemData)
-
-        cx = math.Clamp(cx, 1, math.max(1, self.gridW - w + 1))
-        cy = math.Clamp(cy, 1, math.max(1, self.gridH - h + 1))
-
-        local ignoreIdx = (button.sourceGrid == self) and button.sourceIndex or nil
-        local valid = INV.IsAreaFree(self.items, cx, cy, w, h, ignoreIdx, self.gridW, self.gridH)
-
-        self._previewX, self._previewY = cx, cy
-        self._previewW, self._previewH = w, h
-        self.previewValid = valid
-        self.showPreview  = not dropped
-        self._lastHover   = CurTime()
-
-        if not dropped then return end
-        self.showPreview = false
-        if not valid then return end
-
-        local source = button.sourceGrid
-        if source == self then
-            net.Start("inventory_move")
-                net.WriteUInt(button.sourceIndex, 16)
-                net.WriteUInt(cx, 8)
-                net.WriteUInt(cy, 8)
-            net.SendToServer()
-        elseif source.gridKey == "player" and self.gridKey == "container" then
-            net.Start("container_move_to_cont")
-                net.WriteEntity(self.ent)
-                net.WriteUInt(button.sourceIndex, 16)
-                net.WriteUInt(cx, 8)
-                net.WriteUInt(cy, 8)
-            net.SendToServer()
-        elseif source.gridKey == "container" and self.gridKey == "player" then
-            net.Start("container_move_to_inv")
-                net.WriteEntity(source.ent)
-                net.WriteUInt(button.sourceIndex, 16)
-                net.WriteUInt(cx, 8)
-                net.WriteUInt(cy, 8)
-            net.SendToServer()
-        end
-    end
-
-    function GRID:Paint(w, h)
-        draw.RoundedBox(4, 0, 0, w, h, Color(22, 24, 27))
-
-        surface.SetDrawColor(45, 48, 52)
-        for x = 0, self.gridW do
-            surface.DrawLine(x * CELL_SIZE, 0, x * CELL_SIZE, self.gridH * CELL_SIZE)
-        end
-        for y = 0, self.gridH do
-            surface.DrawLine(0, y * CELL_SIZE, self.gridW * CELL_SIZE, y * CELL_SIZE)
-        end
-
-        if self.showPreview and CurTime() - (self._lastHover or 0) > 0.2 then
-            self.showPreview = false
-        end
-
-        if self.showPreview then
-            local color = self.previewValid and Color(100, 200, 100, 100) or Color(220, 80, 80, 100)
-            surface.SetDrawColor(color)
-            surface.DrawRect((self._previewX - 1) * CELL_SIZE + 2,
-                             (self._previewY - 1) * CELL_SIZE + 2,
-                             self._previewW * CELL_SIZE - 4,
-                             self._previewH * CELL_SIZE - 4)
-        end
-    end
-
-    vgui.Register("Psalm.Inv.GridPanel", GRID, "DPanel")
-
-    ----------------------------------------------------------------
-    -- Context menu (ПКМ)
-    ----------------------------------------------------------------
-
-    function INV.ShowItemContext(item, index, gridPanel)
-        local def = Psalm.Items[item.id]
-        if not def then return end
-
-        local menu = vgui.Create("psOptions")
-        menu:SetPos(gui.MousePos())
-
-        if INV.GetItemType(item) == "permanent" then
-            if item.used then
-                menu:AddOption("Снять", function()
-                    net.Start("inventory_use"); net.WriteUInt(index, 16); net.SendToServer()
-                end)
-            else
-                menu:AddOption("Надеть", function()
-                    net.Start("inventory_use"); net.WriteUInt(index, 16); net.SendToServer()
-                end)
-            end
-        else
-            menu:AddOption("Использовать", function()
-                net.Start("inventory_use"); net.WriteUInt(index, 16); net.SendToServer()
-            end)
-        end
-
-        if gridPanel and gridPanel.gridKey == "player" then
-            menu:AddOption("Выбросить", function()
-                net.Start("inventory_drop"); net.WriteUInt(index, 16); net.SendToServer()
-            end)
-        end
-    end
-
-    ----------------------------------------------------------------
-    -- Inspect (ЛКМ)
-    ----------------------------------------------------------------
-
-    function INV.InspectItem(item, index, gridPanel)
-        local util = INV.UtilPanel
-        if not IsValid(util) then return end
-        util:Clear()
-
-        local def = Psalm.Items[item.id]
-        if not def then return end
-
-        local icon = vgui.Create("DModelPanel", util)
-        icon:Dock(TOP)
-        icon:SetTall(160)
-        icon:DockMargin(0, 0, 0, 8)
-        icon:SetModel(def.model or "models/props_junk/garbage_coffeemug001a.mdl")
-        icon:SetFOV(45)
-        icon:SetCamPos(Vector(60, 0, 40))
-        icon:SetLookAt(Vector(0, 0, 20))
-        icon:SetAmbientLight(Color(70, 70, 70))
-        icon:SetDirectionalLight(BOX_FRONT, Color(255, 200, 180))
-        icon:SetDirectionalLight(BOX_TOP, Color(255, 255, 255))
-        icon:SetDirectionalLight(BOX_LEFT, Color(100, 150, 255))
-        icon.LayoutEntity = function() end
-
-        local header = vgui.Create("psHeader", util)
-        header:Dock(TOP)
-        header:SetTall(36)
-        header:SetText(string.utf8upper(def.name or "?"))
-
-        local desc = vgui.Create("DLabel", util)
-        desc:Dock(TOP)
-        desc:SetTall(50)
-        desc:SetWrap(true)
-        desc:SetText(def.desc or "")
-        desc:SetTextColor(Color(180, 180, 180))
-        desc:SetFont("DermaDefault")
-
-        local meta = vgui.Create("DLabel", util)
-        meta:Dock(TOP)
-        meta:SetTall(20)
-        meta:DockMargin(0, 0, 0, 8)
-        meta:SetText(string.format("Вес: %.1f кг   |   %s",
-            def.weight or 0,
-            INV.GetItemType(item) == "permanent" and "Постоянный" or "Расходник"))
-        meta:SetTextColor(Color(150, 150, 150))
-
-        local actions = vgui.Create("DScrollPanel", util)
-        actions:Dock(FILL)
-
-        local function addAction(label, cb)
-            local b = vgui.Create("psButton", actions)
-            b:Dock(TOP)
-            b:DockMargin(0, 2, 0, 2)
-            b:SetTall(36)
-            b:SetText(label)
-            b.DoClick = cb
-        end
-
-        if INV.GetItemType(item) == "permanent" then
-            if item.used then
-                addAction("Снять", function()
-                    net.Start("inventory_use"); net.WriteUInt(index, 16); net.SendToServer()
-                end)
-            else
-                addAction("Надеть", function()
-                    net.Start("inventory_use"); net.WriteUInt(index, 16); net.SendToServer()
-                end)
-            end
-        else
-            addAction("Использовать", function()
-                net.Start("inventory_use"); net.WriteUInt(index, 16); net.SendToServer()
-            end)
-        end
-
-        if gridPanel and gridPanel.gridKey == "player" then
-            addAction("Выбросить", function()
-                net.Start("inventory_drop"); net.WriteUInt(index, 16); net.SendToServer()
-            end)
-        end
-
-        if gridPanel and gridPanel.gridKey == "container" then
-            addAction("Взять в инвентарь", function()
-                net.Start("container_move_to_inv")
-                    net.WriteEntity(gridPanel.ent)
-                    net.WriteUInt(index, 16)
-                    net.WriteUInt(0, 8)
-                    net.WriteUInt(0, 8)
-                net.SendToServer()
-            end)
-        end
-    end
-
-    ----------------------------------------------------------------
-    -- Status panel
-    ----------------------------------------------------------------
-
-    local function DrawStatusPanel(parent)
-        local status = vgui.Create("psPanel", parent)
-        status:Dock(BOTTOM)
-        status:SetTall(110)
-        status:DockMargin(0, 8, 0, 0)
-
-        status.Paint = function(s, w, h)
-            draw.RoundedBox(4, 0, 0, w, h, Color(25, 25, 30, 220))
-            surface.SetDrawColor(45, 48, 52)
-            surface.DrawOutlinedRect(0, 0, w, h)
-
-            local lp = LocalPlayer()
-            local hp, maxhp = lp:Health(), lp:GetMaxHealth()
-            local armor = lp:Armor()
-            local wgt = INV.GetInventoryWeight(lp.Inventory)
-            local pad = 10
-
-            draw.SimpleText("HP", "DermaDefault", pad, 10, Color(200, 200, 200))
-            draw.SimpleText(hp .. " / " .. maxhp, "DermaDefault", w - pad, 10,
-                Color(200, 200, 200), TEXT_ALIGN_RIGHT)
-            draw.RoundedBox(2, pad, 26, w - pad * 2, 8, Color(40, 40, 45))
-            draw.RoundedBox(2, pad, 26, (w - pad * 2) * (hp / maxhp), 8, Color(200, 60, 60))
-
-            draw.SimpleText("БРОНЯ", "DermaDefault", pad, 42, Color(200, 200, 200))
-            draw.SimpleText(armor, "DermaDefault", w - pad, 42,
-                Color(200, 200, 200), TEXT_ALIGN_RIGHT)
-            draw.RoundedBox(2, pad, 58, w - pad * 2, 8, Color(40, 40, 45))
-            draw.RoundedBox(2, pad, 58, (w - pad * 2) * (armor / 100), 8, Color(60, 150, 200))
-
-            draw.SimpleText(string.format("Вес: %.1f кг", wgt),
-                "DermaDefault", pad, 78, Color(180, 180, 180))
-        end
-    end
-
-    ----------------------------------------------------------------
-    -- Main window
-    ----------------------------------------------------------------
-
-    INV.Panel           = nil
-    INV.UtilPanel       = nil
-    INV.CurrentContainer = nil
-    INV.RefreshLayout   = nil
-    INV.PlayerGrid      = nil
-    INV.ContainerGrid   = nil
-    INV.DropZone        = nil
-
-    local function BuildInventoryView(center)
-        local holder = vgui.Create("DPanel", center)
-        holder:Dock(FILL)
-        holder.Paint = function() end
-
-        local header = vgui.Create("psHeader", holder)
-        header:Dock(TOP)
-        header:SetTall(32)
-        header:SetText("ИНВЕНТАРЬ")
-
-        local grid = vgui.Create("Psalm.Inv.GridPanel", holder)
-        grid:Dock(TOP)
-        grid:DockMargin(0, 6, 0, 8)
-        grid:Setup(LocalPlayer().Inventory, INV.GRID_W, INV.GRID_H, "player", nil)
-        INV.PlayerGrid = grid
-        INV.ContainerGrid = nil
-
-        local dropZone = vgui.Create("psButton", holder)
-        dropZone:Dock(TOP)
-        dropZone:SetTall(70)
-        dropZone:DockMargin(0, 4, 0, 4)
-        dropZone:SetText("")
-        INV.DropZone = dropZone
-
-        dropZone.Paint = function(s, w, h)
-            local active = s._lastDrag and (CurTime() - s._lastDrag < 0.15)
-            local hov = s:IsHovered()
-            local bg
-            if active then
-                bg = Color(140, 70, 70, 230)
-            elseif hov then
-                bg = Color(100, 55, 55, 220)
-            else
-                bg = Color(70, 40, 40, 200)
-            end
-            draw.RoundedBox(4, 0, 0, w, h, bg)
-            surface.SetDrawColor(active and Color(255, 180, 180) or Color(150, 90, 90))
-            surface.DrawOutlinedRect(0, 0, w, h)
-            draw.SimpleText("ПЕРЕТАЩИ ПРЕДМЕТ СЮДА, ЧТОБЫ ВЫБРОСИТЬ",
-                "DermaLarge", w / 2, h / 2, Color(255, 220, 220),
-                TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-        end
-
-        dropZone:Receiver(DRAG_ID, function(s, tbl, dropped, button)
-            s._lastDrag = CurTime()
-            if not dropped then return end
-            if not button or not button.itemData or not button.sourceGrid then return end
-            if button.sourceGrid.gridKey ~= "player" then return end
-            net.Start("inventory_drop")
-                net.WriteUInt(button.sourceIndex, 16)
-            net.SendToServer()
-        end)
-
-        local wl = vgui.Create("DLabel", holder)
-        wl:Dock(TOP)
-        wl:SetTall(20)
-        wl:SetTextColor(Color(160, 160, 160))
-        wl:SetText(string.format("Предметов: %d / %d",
-            #(LocalPlayer().Inventory or {}), INV.GRID_W * INV.GRID_H))
-    end
-
-    local function BuildContainerView(center, cData)
-        local wrapper = vgui.Create("DPanel", center)
-        wrapper:Dock(FILL)
-        wrapper.Paint = function() end
-
-        local pWrap = vgui.Create("DPanel", wrapper)
-        pWrap:Dock(LEFT)
-        pWrap:SetWide(INV.GRID_W * CELL_SIZE + 8)
-        pWrap.Paint = function() end
-
-        local pHeader = vgui.Create("psHeader", pWrap)
-        pHeader:Dock(TOP)
-        pHeader:SetTall(32)
-        pHeader:SetText("ИНВЕНТАРЬ")
-
-        local pGrid = vgui.Create("Psalm.Inv.GridPanel", pWrap)
-        pGrid:Dock(TOP)
-        pGrid:DockMargin(0, 6, 0, 0)
-        pGrid:Setup(LocalPlayer().Inventory, INV.GRID_W, INV.GRID_H, "player", nil)
-        INV.PlayerGrid = pGrid
-
-        local cWrap = vgui.Create("DPanel", wrapper)
-        cWrap:Dock(LEFT)
-        cWrap:DockMargin(12, 0, 0, 0)
-        cWrap.Paint = function() end
-
-        local cHeader = vgui.Create("psHeader", cWrap)
-        cHeader:Dock(TOP)
-        cHeader:SetTall(32)
-        cHeader:SetText(cData.name or "КОНТЕЙНЕР")
-
-        local def = cData.def or {}
-        local gw, gh = def.gridW or 5, def.gridH or 4
-
-        local cGrid = vgui.Create("Psalm.Inv.GridPanel", cWrap)
-        cGrid:Dock(TOP)
-        cGrid:DockMargin(0, 6, 0, 0)
-        cGrid:Setup(cData.items, gw, gh, "container", cData.ent)
-        INV.ContainerGrid = cGrid
-
-        local wl = vgui.Create("DLabel", cWrap)
-        wl:Dock(TOP)
-        wl:SetTall(20)
-        wl:DockMargin(0, 4, 0, 0)
-        wl:SetTextColor(Color(160, 160, 160))
-        wl:SetText(string.format("Вес: %.1f / %.1f кг%s",
-            cData.curWeight or 0, cData.maxWeight or 100,
-            cData.lootOnly and "   (только забор)" or ""))
-
-        local close = vgui.Create("psButton", wrapper)
-        close:Dock(BOTTOM)
-        close:SetTall(34)
-        close:DockMargin(0, 8, 0, 0)
-        close:SetText("ЗАКРЫТЬ КОНТЕЙНЕР")
-        close.DoClick = function()
-            INV.CurrentContainer = nil
-            INV.RefreshLayout()
-        end
-    end
-
-    function INV.OpenMenu()
-        if IsValid(INV.Panel) then
-            INV.Panel:Remove()
-            return
-        end
-
-        local frame = vgui.Create("psFrame")
-        frame:SetSize(ScrW(), ScrH())
-        frame:MakePopup()
-
-        local root = vgui.Create("DPanel", frame)
-        root:Dock(FILL)
-        root:DockMargin(32, 48, 32, 32)
-        root.Paint = function() end
-
-        local left = vgui.Create("psPanel", root)
-        left:Dock(LEFT)
-        left:SetWide(320)
-        left:DockMargin(0, 0, 8, 0)
-
-        local char = vgui.Create("DModelPanel", left)
-        char:Dock(FILL)
-        char:SetModel(LocalPlayer():GetModel())
-        char:SetFOV(42)
-        char:SetCamPos(Vector(55, 0, 55))
-        char:SetLookAt(Vector(0, 0, 55))
-        char:SetAmbientLight(Color(70, 70, 80))
-        char:SetDirectionalLight(BOX_FRONT, Color(255, 200, 180))
-        char:SetDirectionalLight(BOX_TOP,   Color(255, 255, 255))
-        char:SetDirectionalLight(BOX_LEFT,  Color(100, 150, 255))
-        char:SetAnimated(true)
-        timer.Simple(0.1, function()
-            if IsValid(char) and IsValid(char.Entity) then
-                char.Entity:SetSkin(LocalPlayer():GetSkin())
-                for i = 0, char.Entity:GetNumBodyGroups() - 1 do
-                    char.Entity:SetBodygroup(i, LocalPlayer():GetBodygroup(i))
-                end
-                char.Entity:SetAngles(Angle(0, 180, 0))
-            end
-        end)
-
-        DrawStatusPanel(left)
-
-        local right = vgui.Create("psPanel", root)
-        right:Dock(RIGHT)
-        right:SetWide(380)
-        right:DockMargin(8, 0, 0, 0)
-
-        local rHeader = vgui.Create("psHeader", right)
-        rHeader:Dock(TOP)
-        rHeader:SetTall(36)
-        rHeader:SetText("ИНФО / ДЕЙСТВИЯ")
-
-        local util = vgui.Create("DPanel", right)
-        util:Dock(FILL)
-        util:DockMargin(10, 8, 10, 10)
-        util.Paint = function() end
-        INV.UtilPanel = util
-
-        local center = vgui.Create("DPanel", root)
-        center:Dock(FILL)
-        center:DockMargin(8, 0, 8, 0)
-        center.Paint = function() end
-
-        INV.RefreshLayout = function()
-            if not IsValid(frame) then return end
-            for _, c in ipairs(center:GetChildren()) do
-                if IsValid(c) then c:Remove() end
-            end
-            INV.PlayerGrid    = nil
-            INV.ContainerGrid = nil
-            INV.DropZone      = nil
-
-            if INV.CurrentContainer then
-                BuildContainerView(center, INV.CurrentContainer)
-            else
-                BuildInventoryView(center)
-            end
-
-            if IsValid(util) then
-                util:Clear()
-                local hint = vgui.Create("DLabel", util)
-                hint:Dock(TOP)
-                hint:SetTall(40)
-                hint:SetText("ЛКМ по предмету — подробности\nПКМ — быстрые действия\nDrag — перемещение / выброс")
-                hint:SetWrap(true)
-                hint:SetTextColor(Color(140, 140, 140))
-            end
-        end
-
-        INV.RefreshLayout()
-        INV.Panel = frame
-
-        frame.OnRemove = function()
-            if INV.Panel == frame then
-                INV.Panel          = nil
-                INV.RefreshLayout  = nil
-                INV.UtilPanel      = nil
-                INV.PlayerGrid     = nil
-                INV.ContainerGrid  = nil
-                INV.DropZone       = nil
-            end
-        end
-    end
-
-    concommand.Add("inventory_open", INV.OpenMenu)
-
-    ----------------------------------------------------------------
-    -- Net receivers (CLIENT)
-    ----------------------------------------------------------------
-
-    net.Receive("inventory_sync", function()
-        LocalPlayer().Inventory = net.ReadTable() or {}
-        if IsValid(INV.Panel) and INV.RefreshLayout then
-            INV.RefreshLayout()
-        end
+    hook.Add("PlayerInitialSpawn", "Psalm.Inv.Init", function(ply)
+        initInventory(ply)
+        timer.Simple(0, function() if IsValid(ply) then sync(ply) end end)
     end)
-
-    net.Receive("inventory_use_result", function() net.ReadBool() end)
-    net.Receive("inventory_drop_result", function() net.ReadBool() end)
-
-    net.Receive("container_open", function()
-        local ent      = net.ReadEntity()
-        local needPass = net.ReadBool()
-        local name     = net.ReadString()
-
-        if needPass then
-            local errMsg = net.ReadString()
-
-            local pf = vgui.Create("DFrame")
-            pf:SetSize(320, 160)
-            pf:Center()
-            pf:SetTitle("Пароль: " .. name)
-            pf:MakePopup()
-
-            if errMsg ~= "" then
-                local lbl = vgui.Create("DLabel", pf)
-                lbl:SetPos(50, 32); lbl:SetSize(220, 20)
-                lbl:SetText(errMsg); lbl:SetColor(Color(255, 100, 100))
-            end
-
-            local entry = vgui.Create("DTextEntry", pf)
-            entry:SetPos(50, 60); entry:SetSize(220, 26)
-            entry:SetText("")
-
-            local btn = vgui.Create("psButton", pf)
-            btn:SetPos(100, 100); btn:SetSize(120, 32)
-            btn:SetText("ВВЕСТИ")
-            btn.DoClick = function()
-                net.Start("container_open")
-                    net.WriteEntity(ent)
-                    net.WriteString(entry:GetValue())
-                net.SendToServer()
-                pf:Close()
-            end
-            return
-        end
-
-        local lootOnly  = net.ReadBool()
-        local curWeight = net.ReadFloat()
-        local maxWeight = net.ReadFloat()
-        local items     = net.ReadTable()
-
-        INV.CurrentContainer = {
-            ent       = ent,
-            name      = name,
-            lootOnly  = lootOnly,
-            curWeight = curWeight,
-            maxWeight = maxWeight,
-            items     = items,
-            def       = Psalm.Containers[ent:GetContainerID()],
-        }
-
-        if IsValid(INV.Panel) and INV.RefreshLayout then
-            INV.RefreshLayout()
-        else
-            INV.OpenMenu()
-        end
+    hook.Add("PlayerSpawn", "Psalm.Inv.ResetEquipped", function(ply)
+        for _, item in ipairs(initInventory(ply)) do if item.used then useItem(ply, item) end end
+        sync(ply)
     end)
-
-    net.Receive("container_sync", function()
-        local ent       = net.ReadEntity()
-        local curWeight = net.ReadFloat()
-        local items     = net.ReadTable()
-
-        if INV.CurrentContainer and INV.CurrentContainer.ent == ent then
-            INV.CurrentContainer.curWeight = curWeight
-            INV.CurrentContainer.items     = items
-            if IsValid(INV.Panel) and INV.RefreshLayout then
-                INV.RefreshLayout()
-            end
-        end
-    end)
-
-    ----------------------------------------------------------------
-    -- Spawn menu
-    ----------------------------------------------------------------
-
-    local function DrawCatButton(_, w, h, text, hover)
-        draw.RoundedBox(8, 2, 2, w - 4, h - 4, Color(0, 0, 0, 80))
-        draw.RoundedBox(8, 0, 0, w, h,
-            hover and Color(70, 130, 200, 230) or Color(40, 40, 40, 220))
-        surface.SetDrawColor(255, 255, 255, 40)
-        surface.DrawOutlinedRect(0, 0, w, h)
-        ARDrawText(w / 2, h / 2, text, "ar_beck20",
-            hover and Color(255, 255, 255) or Color(200, 200, 200), 0.2, 1, 1)
-    end
-
-    local function DrawItemButton(_, w, h, item, hover)
-        draw.RoundedBox(6, 4, 4, w - 8, h - 8, Color(0, 0, 0, 100))
-        draw.RoundedBox(6, 0, 0, w, h,
-            hover and Color(80, 80, 80, 240) or Color(50, 50, 50, 220))
-        surface.SetDrawColor(255, 255, 255, 30)
-        surface.DrawOutlinedRect(0, 0, w, h)
-        if item.image then
-            surface.SetDrawColor(255, 255, 255, 255)
-            surface.SetMaterial(item.image)
-            local sz = math.min(w, h) * 0.6
-            surface.DrawTexturedRect((w - sz) / 2, (h - sz) / 2 - 10, sz, sz)
-        end
-        ARDrawText(w / 2, h - 20, item.name or "?", "ar_beck16",
-            Color(255, 255, 255), 0.2, 1, 1)
-    end
-
-    local function DrawContButton(_, w, h, def, hover)
-        draw.RoundedBox(6, 4, 4, w - 8, h - 8, Color(0, 0, 0, 100))
-        draw.RoundedBox(6, 0, 0, w, h,
-            hover and Color(80, 80, 80, 240) or Color(50, 50, 50, 220))
-        surface.SetDrawColor(255, 255, 255, 30)
-        surface.DrawOutlinedRect(0, 0, w, h)
-        ARDrawText(w / 2, h / 2, def.name or "?", "ar_beck16",
-            Color(255, 255, 255), 0.2, 1, 1)
-    end
-
-    local function BuildSpawnMenu(groups, getEntry, onSpawn, drawFn, baseWidth)
-        local CPanel = vgui.Create("DPanel")
-        CPanel.Paint = function() end
-
-        local CList = vgui.Create("DScrollPanel", CPanel)
-        CList:Dock(FILL)
-
-        timer.Simple(0.3, function()
-            if not IsValid(CList) then return end
-            local counter, curpans = 0, {}
-            for catName, list in SortedPairs(groups) do
-                local cat = vgui.Create("DButton", CList)
-                cat:SetSize(300, 45)
-                cat:SetPos(0, 45 * counter)
-                cat:SetText("")
-                cat.Paint = function(s, w, h) DrawCatButton(s, w, h, catName, s:IsHovered()) end
-                cat.DoClick = function()
-                    if not LocalPlayer():IsAdmin() then return end
-                    local wide = CPanel:GetWide()
-                    for _, v in ipairs(curpans) do v:Remove() end
-                    curpans = {}
-
-                    local ax, ay, rh = 330, 0, 0
-                    for _, id in ipairs(list) do
-                        local def = getEntry(id)
-                        if def and not def.nospawn then
-                            local btn = vgui.Create("DButton", CList)
-                            btn:SetText("")
-                            btn:SetSize(baseWidth, 94)
-                            if ax + btn:GetWide() > wide then
-                                ax = 330; ay = ay + rh; rh = 0
-                            end
-                            btn:SetPos(ax, ay)
-                            ax = ax + btn:GetWide() + 5
-                            rh = math.max(rh, btn:GetTall())
-                            btn.DoClick = function() onSpawn(id) end
-                            btn.Paint = function(s, w, h) drawFn(s, w, h, def, s:IsHovered()) end
-                            table.insert(curpans, btn)
-                        end
-                    end
-                end
-                counter = counter + 1
-            end
-        end)
-
-        return CPanel
-    end
-
-    spawnmenu.AddCreationTab("Предметы C44", function()
-        local groups = {}
-        for k, v in pairs(Psalm.Items) do
-            if istable(v) and v.category then
-                groups[v.category] = groups[v.category] or {}
-                table.insert(groups[v.category], k)
-            end
-        end
-        return BuildSpawnMenu(
-            groups,
-            function(id) return Psalm.Items[id] end,
-            function(id)
-                net.Start("inventory_spawn_item"); net.WriteString(id); net.SendToServer()
-            end,
-            DrawItemButton, 85)
-    end, "icon16/package.png", 200)
-
-    spawnmenu.AddCreationTab("Контейнеры C44", function()
-        local groups = {}
-        for k, v in pairs(Psalm.Containers) do
-            if istable(v) then
-                local cat = v.category or "Разное"
-                groups[cat] = groups[cat] or {}
-                table.insert(groups[cat], k)
-            end
-        end
-        return BuildSpawnMenu(
-            groups,
-            function(id) return Psalm.Containers[id] end,
-            function(id)
-                net.Start("inventory_spawn_container"); net.WriteString(id); net.SendToServer()
-            end,
-            DrawContButton, 150)
-    end, "icon16/box.png", 201)
-
+    hook.Add("PlayerDisconnected", "Psalm.Inv.Cleanup", function(ply) ply.ContainerAccess = nil; cooldowns[ply] = nil end)
 end

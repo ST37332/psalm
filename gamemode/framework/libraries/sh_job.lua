@@ -100,6 +100,9 @@ end
 ---@param ref Number index, slug, or display name.
 ---@return table|nil
 function Jobs:ResolveFaction(ref)
+	if istable(ref) then
+		ref = ref.uniqueID or ref.index
+	end
 	if isnumber(ref) then return Jobs.factionIndices[ref] end
 	if not isstring(ref) then return nil end
 
@@ -114,6 +117,9 @@ end
 ---@param ref Number index, slug, or display name.
 ---@return table|nil
 function Jobs:ResolveCategory(ref)
+	if istable(ref) then
+		ref = ref.uniqueID or ref.index
+	end
 	if isnumber(ref) then return Jobs.categoryIndices[ref] end
 	if not isstring(ref) then return nil end
 
@@ -128,6 +134,9 @@ end
 ---@param ref Number index, slug, or display name.
 ---@return table|nil
 function Jobs:ResolveJob(ref)
+	if istable(ref) then
+		ref = ref.uniqueID or ref.index
+	end
 	if isnumber(ref) then return Jobs.indices[ref] end
 	if not isstring(ref) then return nil end
 
@@ -300,6 +309,10 @@ function Jobs:Register(name, data)
 		OnLeave     = function(client, newJob) end,
 		PlayerLoadout = nil,
 	}, data)
+
+	if data.default and not data.isDefault then
+		job.isDefault = true
+	end
 
 	job.name     = name
 	job.uniqueID = uniqueID
@@ -1001,7 +1014,7 @@ function Jobs:GetPlayerJobModel(ply, jobID)
 	end
 
 	if job.model then return { model = job.model } end
-	return nil
+	return table.Random(self.DefaultModels)
 end
 
 -- ---------------------------------------------------------------------------
@@ -1010,6 +1023,8 @@ end
 
 if SERVER then
 	util.AddNetworkString("Psalm.Jobs.Sync")
+	util.AddNetworkString("Psalm.Jobs.RequestBecome")
+	util.AddNetworkString("Psalm.Jobs.BecomeResult")
 
 	--- Sends the full registry to a client.
 	---@realm server
@@ -1026,6 +1041,24 @@ if SERVER then
 	    })
 	    net.Send(ply)
 	end
+
+	-- Автоназначение профессии на первом спавне.
+	-- Приоритет: профессия с флагом isDefault (Jobs.DefaultJob),
+	-- иначе профессия с index == 1 (Jobs.indices[1]).
+	-- Если игрок уже на зарегистрированной профессии — не трогаем.
+	hook.Add("PlayerInitialSpawn", "Psalm.Jobs.AssignDefaultJob", function(ply)
+		if not IsValid(ply) then return end
+
+		if Jobs.indices[ply:Team()] then return end
+
+		local job = (Jobs.DefaultJob and Jobs.indices[Jobs.DefaultJob])
+		         or Jobs.indices[1]
+		if not job then return end
+
+		ply:SetTeam(job.index)
+		-- ply:Spawn() не вызываем: движок сам вызовет PlayerSpawn сразу
+		-- после PlayerInitialSpawn, уже для новой команды.
+	end)
 
 	hook.Add("PlayerInitialSpawn", "Psalm.Jobs.SendData", function(ply)
     	timer.Simple(0.1, function()
@@ -1079,7 +1112,7 @@ if SERVER then
 				if isstring(modelData.bodygroups) then
 					for i = 1, #modelData.bodygroups do
 						local bg = tonumber(modelData.bodygroups:sub(i, i))
-						if bg and client:GetBodyGroup(i - 1) ~= nil then
+						if bg and client:GetBodygroup(i - 1) ~= nil then
 							client:SetBodygroup(i - 1, bg)
 						end
 					end
@@ -1357,4 +1390,92 @@ if CLIENT then
 	end
 end
 
-hook.Run("Psalm.Jobs.Initialized")
+-- ---------------------------------------------------------------------------
+-- Command: ps_become <jobID|slug|name> [force]
+-- ---------------------------------------------------------------------------
+-- Реализовано через net-обмен:
+--   CLIENT: concommand.Add("ps_become") -> net.Start("Psalm.Jobs.RequestBecome")
+--   SERVER: net.Receive("Psalm.Jobs.RequestBecome") -> валидация -> SetTeam
+--           -> net.Start("Psalm.Jobs.BecomeResult")
+--   CLIENT: net.Receive("Psalm.Jobs.BecomeResult") -> ChatPrint
+-- ---------------------------------------------------------------------------
+
+if SERVER then
+	net.Receive("Psalm.Jobs.RequestBecome", function(len, ply)
+		local jobRef = net.ReadString()
+		local force  = net.ReadBool()
+
+		local function sendResult(success, message)
+			net.Start("Psalm.Jobs.BecomeResult")
+				net.WriteBool(success)
+				net.WriteString(message)
+			net.Send(ply)
+		end
+
+		if not IsValid(ply) then return end
+
+		local ref = tonumber(jobRef) or jobRef
+		local job = Psalm.Jobs:ResolveJob(ref)
+		if not job then
+			sendResult(false, "[Psalm] Профессия не найдена: " .. tostring(jobRef))
+			return
+		end
+
+		if ply:Team() == job.index then
+			sendResult(true, "[Psalm] Вы уже в профессии: " .. job.name)
+			return
+		end
+
+		if force and not ply:IsAdmin() then
+			sendResult(false, "[Psalm] Недостаточно прав для принудительной смены профессии.")
+			return
+		end
+
+		if not force then
+			local can, reason = Psalm.Jobs:PlayerCanBecomeJob(job, ply)
+			if not can then
+				sendResult(false, "[Psalm] Нельзя стать " .. job.name .. ": " ..
+					((reason ~= "" and reason) or "неизвестная причина"))
+				return
+			end
+		end
+
+		ply:SetTeam(job.index)
+		ply:Spawn()
+
+		if force then
+			sendResult(true, "[Psalm] (Принудительно) Вы стали: " .. job.name)
+			MsgN(string.format("[Psalm] %s (%s) принудительно сменил профессию на %s (%s)",
+				ply:Nick(), ply:SteamID(), job.name, job.uniqueID))
+		else
+			sendResult(true, "[Psalm] Вы стали: " .. job.name)
+		end
+	end)
+end
+
+if CLIENT then
+	concommand.Add("ps_become", function(ply, cmd, args)
+		local arg1 = args[1]
+		if not arg1 or arg1 == "" then
+			LocalPlayer():ChatPrint("[Psalm] Использование: ps_become <jobID|slug|name> [force]")
+			return
+		end
+
+		local force = false
+		if args[2] then
+			local f = tostring(args[2]):lower()
+			force = (f == "1" or f == "true" or f == "force" or f == "yes")
+		end
+
+		net.Start("Psalm.Jobs.RequestBecome")
+			net.WriteString(tostring(arg1))
+			net.WriteBool(force)
+		net.SendToServer()
+	end)
+
+	net.Receive("Psalm.Jobs.BecomeResult", function()
+		local success = net.ReadBool()
+		local message = net.ReadString()
+		LocalPlayer():ChatPrint(message)
+	end)
+end

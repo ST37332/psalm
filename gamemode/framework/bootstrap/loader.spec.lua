@@ -223,7 +223,28 @@ test('real entrypoints + source manifest audit on SERVER and distributed CLIENT'
     for path in pairs(sources) do real(path) end
     local e = environment(true, fs)
     local manifest = setfenv(assert(loadstring(sources['framework/bootstrap/sh_manifest.lua'])), e)()
+    local hasLfs, lfs = pcall(require, 'lfs')
+    assert(hasLfs, 'loader audit requires LuaFileSystem')
+    local function discover(directory, recursive)
+        local absolute = root .. '/gamemode/' .. directory
+        for name in lfs.dir(absolute) do
+            if name ~= '.' and name ~= '..' then
+                local path = directory .. '/' .. name
+                local mode = lfs.attributes(root .. '/gamemode/' .. path, 'mode')
+                if mode == 'directory' and recursive ~= false then
+                    discover(path, true)
+                elseif mode == 'file' and path:match('%.lua$') and not e.Psalm.Loader:IsExcluded(path) then
+                    read('gamemode/' .. path)
+                    covered[path] = true
+                    if not sources[path] then put(fs, path, 'return true') end
+                end
+            end
+        end
+    end
     for _, stage in ipairs(manifest) do
+        for _, directory in ipairs(stage.directories or {}) do
+            discover(directory, stage.recursive)
+        end
         for _, path in ipairs(stage.files or {}) do
             read('gamemode/' .. path); covered[path] = true
             if not sources[path] then put(fs, path, 'return true') end

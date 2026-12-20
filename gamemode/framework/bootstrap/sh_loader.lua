@@ -1,181 +1,342 @@
--- Nested loads are synchronous: GLua runs on one thread and dependencies must
--- observe real errors/return values. Paths are relative to explicit mount bases.
+-- Psalm Lua loader
+--
+-- This is the only place that knows how framework paths are resolved. Every
+-- other bootstrap file should use Loader:Include, Loader:Directory or Loader:Tree.
+
+Psalm = Psalm or {}
 Psalm.Loader = Psalm.Loader or {}
-local loader = Psalm.Loader
-local function pack(...) return { n = select('#', ...), ... } end
+
+local Loader = Psalm.Loader
+
+local function pack(...)
+    return { n = select('#', ...), ... }
+end
+
 local function normalize(path)
     if type(path) ~= 'string' then return nil end
-    path = path:gsub('\\', '/'):gsub('/+', '/'):gsub('^%./', ''):gsub('/$', '')
-    if path:find(':', 1, true) or path:sub(1, 1) == '/' then return nil end
-    for part in path:gmatch('[^/]+') do if part == '..' or part == '.' then return nil end end
+
+    path = path:gsub('\\', '/'):gsub('/+', '/')
+    path = path:gsub('^%./', ''):gsub('/$', '')
+
+    if path == '' or path:find(':', 1, true) or path:sub(1, 1) == '/' then
+        return nil
+    end
+
+    for part in path:gmatch('[^/]+') do
+        if part == '.' or part == '..' then return nil end
+    end
+
     return path
 end
-function loader:IsExcluded(path)
+
+local function gamemodeRoot()
+    local gamemode = GM or GAMEMODE
+    local folder = gamemode and gamemode.FolderName
+
+    if type(folder) ~= 'string' or folder == '' then
+        return ''
+    end
+
+    return folder .. '/gamemode/'
+end
+
+local function appendUnique(list, seen, value)
+    if value and not seen[value] then
+        seen[value] = true
+        list[#list + 1] = value
+    end
+end
+
+local function sortNames(names)
+    table.sort(names or {})
+    return names or {}
+end
+
+function Loader:IsExcluded(path)
     path = normalize(path)
     if not path then return true end
+
     path = path:lower()
-    for part in path:gmatch('[^/]+') do if part == 'tests' or part == 'test' then return true end end
+    for part in path:gmatch('[^/]+') do
+        if part == 'test' or part == 'tests' then return true end
+    end
+
     return path:match('%.spec%.lua$') ~= nil or path:match('_test%.lua$') ~= nil
 end
-local function mountRoot()
-    local gm = GM or GAMEMODE
-    return gm and gm.FolderName and gm.FolderName ~= '' and (gm.FolderName .. '/gamemode/') or ''
+
+function Loader:RefreshBases()
+    self._mountBases = nil
 end
-function loader:RefreshBases() self._mountBases = nil end
-function loader:SetAutoBases(enabled) self._autoBases = enabled == true; self:RefreshBases() end
-function loader:SetBase(path)
-    local value = path and normalize(path)
-    if path and path ~= '' and not value then error('Invalid loader base: ' .. tostring(path), 2) end
-    self._forcedBase = value and value ~= '' and (value .. '/') or nil
+
+function Loader:SetAutoBases(enabled)
+    self._autoBases = enabled == true
     self:RefreshBases()
 end
-function loader:AddBase(path)
-    path = normalize(path)
-    if not path or path == '' then return end
+
+function Loader:SetBase(path)
+    local normalized = path and normalize(path)
+    if path and path ~= '' and not normalized then
+        error('Invalid loader base: ' .. tostring(path), 2)
+    end
+
+    self._forcedBase = normalized and normalized .. '/' or nil
+    self:RefreshBases()
+end
+
+function Loader:AddBase(path)
+    local normalized = normalize(path)
+    if not normalized or normalized == '' then return end
+
     self._extraBases = self._extraBases or {}
-    self._extraBases[#self._extraBases + 1] = path .. '/'
+    self._extraBases[#self._extraBases + 1] = normalized .. '/'
     self:RefreshBases()
 end
-function loader:ClearExtraBases() self._extraBases = {}; self:RefreshBases() end
-function loader:GetBases()
+
+function Loader:ClearExtraBases()
+    self._extraBases = {}
+    self:RefreshBases()
+end
+
+function Loader:GetBases()
     if self._mountBases then return self._mountBases end
+
     local bases, seen = {}, {}
-    local function push(base)
-        if base and not seen[base] then seen[base] = true; bases[#bases + 1] = base end
+    local function add(base)
+        appendUnique(bases, seen, base)
     end
-    push(self._forcedBase); push(''); push('framework/'); push('schema/')
+
+    add(self._forcedBase)
+    add('')
+    add('framework/')
+    add('schema/')
+
     if self._autoBases == true then
-        local _, dirs = file.Find(mountRoot() .. '*', 'LUA')
-        table.sort(dirs or {})
-        for _, dir in ipairs(dirs or {}) do if not self:IsExcluded(dir) then push(dir .. '/') end end
+        local _, directories = file.Find(gamemodeRoot() .. '*', 'LUA')
+        for _, directory in ipairs(sortNames(directories)) do
+            if not self:IsExcluded(directory) then
+                add(directory .. '/')
+            end
+        end
     end
-    for _, base in ipairs(self._extraBases or {}) do push(base) end
+
+    for _, base in ipairs(self._extraBases or {}) do
+        add(base)
+    end
+
     self._mountBases = bases
     return bases
 end
-function loader:GetBasesDebug()
-    local out = {}
-    for i, base in ipairs(self:GetBases()) do out[i] = base == '' and '<gamemode root>' or base end
-    return out
+
+function Loader:GetBasesDebug()
+    local result = {}
+    for index, base in ipairs(self:GetBases()) do
+        result[index] = base == '' and '<gamemode root>' or base
+    end
+    return result
 end
-function loader:_Candidates(path, luaRoot)
+
+function Loader:_Candidates(path, luaRoot)
     path = normalize(path)
     if not path or self:IsExcluded(path) then return {} end
     if luaRoot then return { path } end
-    local root = mountRoot()
-    if root ~= '' and path:sub(1, #root) == root then return { path } end
-    local out, seen = {}, {}
-    local function push(p) if not seen[p] then seen[p] = true; out[#out + 1] = p end end
-    if path:match('^framework/') or path:match('^schema/') then
-        push(root .. path)
-    else
-        for _, base in ipairs(self:GetBases()) do push(root .. base .. path) end
-        push(path) -- compatibility for explicitly mounted addon Lua
+
+    local root = gamemodeRoot()
+    if root ~= '' and path:sub(1, #root) == root then
+        return { path }
     end
-    return out
+
+    local candidates, seen = {}, {}
+    local function add(candidate)
+        appendUnique(candidates, seen, candidate)
+    end
+
+    if path:match('^framework/') or path:match('^schema/') then
+        add(root .. path)
+    else
+        for _, base in ipairs(self:GetBases()) do
+            add(root .. base .. path)
+        end
+        -- Keep support for explicitly mounted addon Lua files.
+        add(path)
+    end
+
+    return candidates
 end
-function loader:Resolve(path, luaRoot)
+
+function Loader:Resolve(path, luaRoot)
     for _, candidate in ipairs(self:_Candidates(path, luaRoot)) do
         if file.Exists(candidate, 'LUA') then return candidate end
     end
 end
-function loader:Exists(path) return self:Resolve(path) ~= nil end
-function loader:GetRealm(path, realm)
-    local aliases = { sv = 'server', server = 'server', sh = 'shared', shared = 'shared', cl = 'client', client = 'client' }
-    if realm ~= nil then return aliases[tostring(realm):lower()] or 'unknown' end
-    local name = tostring(path):match('[^/]+$') or ''
-    if name:match('^sv_') or name:match('_sv%.lua$') then return 'server' end
-    if name:match('^cl_') or name:match('_cl%.lua$') then return 'client' end
-    if name:match('^sh_') or name:match('_sh%.lua$') or name == 'shared.lua' or name == 'module.lua' then return 'shared' end
+
+function Loader:Exists(path)
+    return self:Resolve(path) ~= nil
+end
+
+local REALM_ALIASES = {
+    sv = 'server', server = 'server',
+    sh = 'shared', shared = 'shared',
+    cl = 'client', client = 'client'
+}
+
+function Loader:GetRealm(path, realm)
+    if realm ~= nil then
+        return REALM_ALIASES[tostring(realm):lower()] or 'unknown'
+    end
+
+    local filename = tostring(path):match('[^/]+$') or ''
+    if filename:match('^sv_') or filename:match('_sv%.lua$') then return 'server' end
+    if filename:match('^cl_') or filename:match('_cl%.lua$') then return 'client' end
+    if filename:match('^sh_') or filename:match('_sh%.lua$') then return 'shared' end
+    if filename == 'shared.lua' or filename == 'module.lua' then return 'shared' end
+
     return 'unknown'
 end
-function loader:AddCS(path, luaRoot)
+
+function Loader:AddCS(path, luaRoot)
     if self:IsExcluded(path) then return false end
+
     local resolved = assert(self:Resolve(path, luaRoot), 'Lua file not found: ' .. tostring(path))
     if SERVER then AddCSLuaFile(resolved) end
     return true
 end
-local function rawInclude(self, path, realm, luaRoot)
-    if self:IsExcluded(path) then return end
-    realm = self:GetRealm(path, realm)
-    if realm == 'unknown' then error('Unknown Lua realm: ' .. tostring(path), 0) end
-    -- Server-only sources are intentionally absent from the client's mount.
+
+local function includeFile(loader, path, realm, luaRoot)
+    if loader:IsExcluded(path) then return end
+
+    realm = loader:GetRealm(path, realm)
+    if realm == 'unknown' then
+        error('Unknown Lua realm: ' .. tostring(path), 0)
+    end
+
+    -- A server file does not exist on the client and is never distributed.
     if CLIENT and realm == 'server' then return end
-    local resolved = assert(self:Resolve(path, luaRoot), 'Lua file not found: ' .. tostring(path))
-    if SERVER and realm ~= 'server' then self:AddCS(resolved, true) end
-    if (SERVER and realm == 'client') or (CLIENT and realm == 'server') then return end
+
+    local resolved = assert(loader:Resolve(path, luaRoot), 'Lua file not found: ' .. tostring(path))
+
+    if SERVER and realm ~= 'server' then
+        loader:AddCS(resolved, true)
+    end
+
+    -- Client files are sent by the server, but execute only on the client.
+    if SERVER and realm == 'client' then return end
+    if CLIENT and realm == 'client' then return include(resolved) end
     return include(resolved)
 end
--- `false, nil, value` is a valid successful include, not an error status.
-function loader:Include(path, realm, luaRoot)
+
+function Loader:Include(path, realm, luaRoot)
     self._includeDepth = (self._includeDepth or 0) + 1
     self._includeLock = true
-    local result = pack(pcall(rawInclude, self, path, realm, luaRoot))
+
+    local result = pack(pcall(includeFile, self, path, realm, luaRoot))
+
     self._includeDepth = self._includeDepth - 1
     self._includeLock = self._includeDepth > 0
+
     if not result[1] then error(result[2], 0) end
     return unpack(result, 2, result.n)
 end
-function loader:TryInclude(path, realm, luaRoot) return pcall(self.Include, self, path, realm, luaRoot) end
-function loader:ListSubdirs(path)
+
+function Loader:TryInclude(path, realm, luaRoot)
+    return pcall(self.Include, self, path, realm, luaRoot)
+end
+
+function Loader:ListSubdirs(path)
     local resolved = self:Resolve(path)
     if not resolved then return {} end
-    local _, dirs = file.Find(resolved .. '/*', 'LUA')
-    local out = {}
-    for _, name in ipairs(dirs or {}) do
-        if name:sub(1, 1) ~= '.' and not self:IsExcluded(resolved .. '/' .. name) then out[#out + 1] = name end
-    end
-    table.sort(out)
-    return out
-end
-function loader:HasLuaFiles(path)
-    local resolved = self:Resolve(path)
-    if not resolved then return false end
-    local files = file.Find(resolved .. '/*.lua', 'LUA')
-    for _, name in ipairs(files or {}) do if not self:IsExcluded(resolved .. '/' .. name) then return true end end
-    for _, sub in ipairs(self:ListSubdirs(resolved)) do if self:HasLuaFiles(resolved .. '/' .. sub) then return true end end
-    return false
-end
-function loader:_processDirectory(path, luaRoot, exclude, realm)
-    if self:IsExcluded(path) then return 0 end
-    local resolved = self:Resolve(path, luaRoot)
-    if not resolved then return 0 end
-    local files = file.Find(resolved .. '/*.lua', 'LUA')
-    table.sort(files or {})
-    local count = 0
-    for _, name in ipairs(files or {}) do
-        if not (exclude and exclude[name]) and not self:IsExcluded(resolved .. '/' .. name) then
-            self:Include(resolved .. '/' .. name, realm, true)
-            count = count + 1
+
+    local _, directories = file.Find(resolved .. '/*', 'LUA')
+    local result = {}
+    for _, name in ipairs(directories or {}) do
+        if name:sub(1, 1) ~= '.' and not self:IsExcluded(resolved .. '/' .. name) then
+            result[#result + 1] = name
         end
     end
-    return count
+
+    return sortNames(result)
 end
-function loader:Directory(path, luaRoot, exclude, realm)
-    self._dirDepth = (self._dirDepth or 0) + 1
-    self._dirLock = true
-    local result = pack(pcall(self._processDirectory, self, path, luaRoot, exclude, realm))
-    self._dirDepth = self._dirDepth - 1
-    self._dirLock = self._dirDepth > 0
+
+function Loader:HasLuaFiles(path)
+    local resolved = self:Resolve(path)
+    if not resolved then return false end
+
+    local files = file.Find(resolved .. '/*.lua', 'LUA')
+    for _, name in ipairs(files or {}) do
+        if not self:IsExcluded(resolved .. '/' .. name) then return true end
+    end
+
+    for _, directory in ipairs(self:ListSubdirs(resolved)) do
+        if self:HasLuaFiles(resolved .. '/' .. directory) then return true end
+    end
+
+    return false
+end
+
+function Loader:_loadDirectory(path, luaRoot, excluded, realm)
+    if self:IsExcluded(path) then return 0 end
+
+    local resolved = self:Resolve(path, luaRoot)
+    if not resolved then return 0 end
+
+    local files = sortNames(file.Find(resolved .. '/*.lua', 'LUA'))
+    local loaded = 0
+    for _, name in ipairs(files) do
+        if not (excluded and excluded[name]) and not self:IsExcluded(resolved .. '/' .. name) then
+            self:Include(resolved .. '/' .. name, realm, true)
+            loaded = loaded + 1
+        end
+    end
+
+    return loaded
+end
+
+function Loader:Directory(path, luaRoot, excluded, realm)
+    self._directoryDepth = (self._directoryDepth or self._dirDepth or 0) + 1
+    self._dirDepth = self._directoryDepth
+    self._directoryLock = true
+
+    local result = pack(pcall(self._loadDirectory, self, path, luaRoot, excluded, realm))
+
+    self._directoryDepth = self._directoryDepth - 1
+    self._dirDepth = self._directoryDepth
+    self._directoryLock = self._directoryDepth > 0
+
     if not result[1] then error(result[2], 0) end
     return unpack(result, 2, result.n)
 end
-function loader:Tree(path, exclude, realm)
-    local count = self:Directory(path, false, exclude, realm)
-    for _, sub in ipairs(self:ListSubdirs(path)) do count = count + self:Tree(path .. '/' .. sub, exclude, realm) end
-    return count
+
+function Loader:Tree(path, excluded, realm)
+    local loaded = self:Directory(path, false, excluded, realm)
+    for _, directory in ipairs(self:ListSubdirs(path)) do
+        loaded = loaded + self:Tree(path .. '/' .. directory, excluded, realm)
+    end
+    return loaded
 end
-function loader:IsDirectoryActive() return self._dirLock == true end
-function loader:IsIncludeActive() return self._includeLock == true end
-function loader:PendingIncludes() return 0 end
-function loader:PendingDirectories() return 0 end
-function loader:DrainIncludeQueue() end -- compatibility: nested work is synchronous
-function loader:DrainDirectoryQueue() end
-function loader:FlushQueues()
-    self._includeDepth, self._dirDepth = 0, 0
-    self._includeLock, self._dirLock = false, false
-    self._includeQueue, self._dirQueue = {}, {}
+
+function Loader:IsDirectoryActive()
+    return self._directoryLock == true
 end
-loader:FlushQueues()
-loader:RefreshBases()
-loader.Loaded = true
+
+function Loader:IsIncludeActive()
+    return self._includeLock == true
+end
+
+-- These methods remain as no-op compatibility shims for old framework code.
+function Loader:PendingIncludes() return 0 end
+function Loader:PendingDirectories() return 0 end
+function Loader:DrainIncludeQueue() end
+function Loader:DrainDirectoryQueue() end
+
+function Loader:FlushQueues()
+    self._includeDepth = 0
+    self._directoryDepth = 0
+    self._dirDepth = 0
+    self._includeLock = false
+    self._directoryLock = false
+    self._includeQueue = {}
+    self._directoryQueue = {}
+end
+
+Loader:FlushQueues()
+Loader:RefreshBases()
+Loader.Loaded = true

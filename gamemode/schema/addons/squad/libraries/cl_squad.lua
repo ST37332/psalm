@@ -1,4 +1,6 @@
 
+local squad = Psalm.Squad
+
 net.Receive("Psalm.Squad.Invite", function()
     local id = net.ReadUInt(32)
     local name = net.ReadString()
@@ -13,9 +15,15 @@ end)
 
 net.Receive("Psalm.Squad.Sync", function()
     local id = net.ReadUInt(32)
+    local removed = net.ReadBool()
+    if removed then
+        Psalm.Squad.ClientList[id] = nil
+        return
+    end
+
     local sq = net.ReadTable()
 
-    if not istable(sq) or (sq == true) then
+    if not istable(sq) then
         Psalm.Squad.ClientList[id] = nil
         return
     end
@@ -23,21 +31,15 @@ net.Receive("Psalm.Squad.Sync", function()
     Psalm.Squad.ClientList[id] = sq
 end)
 
-net.Receive("Psalm.Squad.Request", function()
-    local id = net.ReadUInt(32)
-    local accept = net.ReadBool()
-    if accept then
-        squad:AcceptInvite(LocalPlayer(), id)
-    end
+concommand.Add("psalm_squad_create", function(_, _, args)
+    if not IsFirstTimePredicted() then return end
+    net.Start("Psalm.Squad.Create")
+    net.WriteString(args[1] or "Unnamed Squad")
+    net.SendToServer()
 end)
 
-concommand.Add("psalm_squad_create", function(ply, _, args)
+concommand.Add("psalm_squad_leave", function()
     if not IsFirstTimePredicted() then return end
-    if not IsValid(ply) or not ply:IsPlayer() then return end
-    if SERVER then squad:Create(ply, args[1] or "Unnamed Squad") end
-end)
-
-concommand.Add("psalm_squad_leave", function(ply)
-    if not IsFirstTimePredicted() then return end
-    if SERVER then squad:Leave(ply) end
+    net.Start("Psalm.Squad.Leave")
+    net.SendToServer()
 end)

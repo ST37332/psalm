@@ -44,7 +44,13 @@ end
 -- @string name Название сквада.
 -- @treturn number|nil ID сквада или nil при ошибке.
 function squad:Create(leader, name)
-    if not IsValid(leader) or not isstring(name) or name == "" then return nil end
+    if not IsValid(leader) or not isstring(name) then return nil end
+    name = string.Trim(string.gsub(name, "[%z\1-\31\127]", " "))
+    if name == "" or #name > 48 then return nil end
+    if GetPlayerSquadData(leader).id ~= -1 then
+        leader:ChatPrint("[Squad] Вы уже состоите в скваде.")
+        return nil
+    end
 
     local job = leader:GetJobTable()
     if not job then return nil end
@@ -76,6 +82,7 @@ function squad:Create(leader, name)
     -- Отправляем всем клиентам
     net.Start("Psalm.Squad.Sync")
     net.WriteUInt(id, 32)
+    net.WriteBool(false)
     net.WriteTable(self.List[id])
     net.Broadcast()
 
@@ -111,6 +118,13 @@ function squad:Invite(inviter, target)
         return
     end
 
+    local targetJob = target:GetJobTable()
+    local targetFaction = targetJob and Psalm.Jobs:GetJobFaction(targetJob)
+    if not targetFaction or not IsFactionAllowed(targetFaction.index) then
+        inviter:ChatPrint("[Squad] Игрок не может состоять в скваде.")
+        return
+    end
+
     sq.invites[target:EntIndex()] = true
 
     net.Start("Psalm.Squad.Invite")
@@ -138,12 +152,21 @@ function squad:AcceptInvite(ply, squadID)
         return
     end
 
+    local job = ply:GetJobTable()
+    local faction = job and Psalm.Jobs:GetJobFaction(job)
+    if not faction or not IsFactionAllowed(faction.index) then
+        sq.invites[ply:EntIndex()] = nil
+        ply:ChatPrint("[Squad] Ваша фракция не может состоять в этом скваде.")
+        return
+    end
+
     sq.invites[ply:EntIndex()] = nil
     sq.members[ply:EntIndex()] = ply
     SetPlayerSquadData(ply, squadID, 1)
 
     net.Start("Psalm.Squad.Sync")
     net.WriteUInt(squadID, 32)
+    net.WriteBool(false)
     net.WriteTable(sq)
     net.Broadcast()
 
@@ -170,6 +193,7 @@ function squad:Leave(ply)
                 m:ChatPrint("[Squad] Лидер покинул сквад. Сквад распущен.")
             end
         end
+        SetPlayerSquadData(ply, -1, 0)
         self.List[data.id] = nil
     else
         sq.members[ply:EntIndex()] = nil
@@ -180,6 +204,9 @@ function squad:Leave(ply)
     net.Start("Psalm.Squad.Sync")
     net.WriteUInt(data.id, 32)
     net.WriteBool(sq.leader == ply) -- true = удалить полностью
+    if sq.leader ~= ply then
+        net.WriteTable(sq)
+    end
     net.Broadcast()
 end
 
@@ -191,9 +218,8 @@ function squad:Kick(leader, target)
     if not IsValid(leader) or not IsValid(target) then return end
 
     local data = GetPlayerSquadData(leader)
-    if data.id == -1 or leader ~= self.List[data.id].leader then return end
-
     local sq = self.List[data.id]
+    if data.id == -1 or not sq or leader ~= sq.leader then return end
     if not sq.members[target:EntIndex()] then return end
 
     sq.members[target:EntIndex()] = nil
@@ -201,6 +227,7 @@ function squad:Kick(leader, target)
 
     net.Start("Psalm.Squad.Sync")
     net.WriteUInt(data.id, 32)
+    net.WriteBool(false)
     net.WriteTable(sq)
     net.Broadcast()
 
@@ -221,11 +248,18 @@ end)
 hook.Add("PlayerDisconnected", "Psalm.Squad.Disconnect", function(ply)
     local data = GetPlayerSquadData(ply)
     if data.id ~= -1 and squad.List[data.id] then
-        squad.List[data.id].members[ply:EntIndex()] = nil
-        squad.List[data.id].invites[ply:EntIndex()] = nil
+        local sq = squad.List[data.id]
+        sq.members[ply:EntIndex()] = nil
+        sq.invites[ply:EntIndex()] = nil
         -- Если ушел лидер
-        if squad.List[data.id].leader == ply then
+        if sq.leader == ply then
             squad:Leave(ply) -- Функция сама обработает роспуск
+        else
+            net.Start("Psalm.Squad.Sync")
+            net.WriteUInt(data.id, 32)
+            net.WriteBool(false)
+            net.WriteTable(sq)
+            net.Broadcast()
         end
     end
 end)

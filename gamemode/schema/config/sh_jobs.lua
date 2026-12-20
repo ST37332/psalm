@@ -17,11 +17,14 @@ CATEGORY_MEDICS = Psalm.Jobs:RegisterCategory("Medics", {
 TEAM_RCT = Psalm.Jobs:Register("Recruit", {
     category = CATEGORY_SOLDIERS,
     salary   = 45,
+    default = true
 })
+
 TEAM_CPL = Psalm.Jobs:Register("Corporal", {
     category = CATEGORY_SOLDIERS,
     salary   = 60,
 })
+
 TEAM_MEDIC = Psalm.Jobs:Register("Field Medic", {
     category = CATEGORY_MEDICS,
     salary   = 55,
