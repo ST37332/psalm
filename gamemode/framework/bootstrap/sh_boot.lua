@@ -8,6 +8,31 @@
 Psalm = Psalm or {}
 Psalm.Booted = false
 Psalm.ui = Psalm.ui or {}
+
+Psalm.Stage = Psalm.Stage or {}
+Psalm.Stage.current = nil
+Psalm.Stage.order = Psalm.Stage.order or {}
+
+function Psalm.Stage:Add(name)
+    name = tostring(name or 'unnamed stage')
+    self.current = name
+    self.order[#self.order + 1] = name
+
+    local message = '[Psalm] Starting ' .. name .. '...'
+    if Psalm.Print and Psalm.Print.Info then
+        Psalm.Print:Info(message)
+    elseif MsgC then
+        MsgC(Color(150, 200, 255), message .. '\n')
+    else
+        print(message)
+    end
+
+    return name
+end
+
+local function markStage(stage)
+    return Psalm.Stage:Add(stage.name or 'unnamed stage')
+end
 Psalm.Meta = Psalm.Meta or {}
 Psalm.Gui = Psalm.Gui or {}
 Psalm.Type = Psalm.Type or {
@@ -48,6 +73,7 @@ local function runManifest(manifest)
 
     for _, stage in ipairs(manifest) do
         assert(type(stage) == 'table', 'Psalm bootstrap stage must be a table')
+        markStage(stage)
 
         for _, directory in ipairs(stage.directories or {}) do
             if stage.recursive == false then
