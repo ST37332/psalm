@@ -170,6 +170,7 @@ function Jobs:RegisterFaction(name, data)
 	local faction = table.Merge({
 		color        = Color(150, 150, 150),
 		isDefault    = false,
+		whitelist    = true,
 		isGovernment = false,
 		description  = "No description.",
 		categories   = {}, -- array of category slugs
@@ -297,6 +298,7 @@ function Jobs:Register(name, data)
 		weapons       = {},
 		ammo          = {},
 		isDefault     = false,
+		default       = false,
 		players       = {},
 		immunity      = -1,
 		max           = nil,
@@ -1042,19 +1044,6 @@ if SERVER then
 	-- Приоритет: профессия с флагом isDefault (Jobs.DefaultJob),
 	-- иначе профессия с index == 1 (Jobs.indices[1]).
 	-- Если игрок уже на зарегистрированной профессии — не трогаем.
-	hook.Add("PlayerInitialSpawn", "Psalm.Jobs.AssignDefaultJob", function(ply)
-		if not IsValid(ply) then return end
-
-		if Jobs.indices[ply:Team()] then return end
-
-		local job = (Jobs.DefaultJob and Jobs.indices[Jobs.DefaultJob])
-		         or Jobs.indices[1]
-		if not job then return end
-
-		ply:SetTeam(job.index)
-		-- ply:Spawn() не вызываем: движок сам вызовет PlayerSpawn сразу
-		-- после PlayerInitialSpawn, уже для новой команды.
-	end)
 
 	hook.Add("PlayerInitialSpawn", "Psalm.Jobs.SendData", function(ply)
     	timer.Simple(0.1, function()
@@ -1072,8 +1061,10 @@ if SERVER then
 	end)
 
 	hook.Add("PlayerLoadout", "Psalm.Jobs.PlayerLoadout", function(client)
+		if not client:GetCharacter() then return true end
+
 		local job = Jobs.indices[client:Team()]
-		if not job then return end
+		if not job then return true end
 
 		if job.PlayerLoadout then return job:PlayerLoadout(client) end
 
@@ -1084,6 +1075,8 @@ if SERVER then
 	end)
 
 	hook.Add("OnPlayerChangedTeam", "Psalm.Jobs.OnChangedTeam", function(client, oldTeam, newTeam)
+		if not client:GetCharacter() then return end
+
 		local oldJob = Jobs.indices[oldTeam]
 		local newJob = Jobs.indices[newTeam]
 

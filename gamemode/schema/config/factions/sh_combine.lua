@@ -2,6 +2,7 @@
 
 FACTION_COMBINE = Psalm.Jobs:RegisterFaction('Combine', {
     color = Color(35, 214, 248),
+    whitelist = false,
     isGovernment = true
 })
 
