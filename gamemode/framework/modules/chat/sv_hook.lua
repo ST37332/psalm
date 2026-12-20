@@ -6,7 +6,7 @@ hook.Add("PlayerSay", "psalm.chat.playerSay", function(client, text)
     if ( !Psalm.Util:IsValidPlayer(client) ) then return "" end
     if ( !isstring(text) or text == "" ) then return "" end
 
-    Psalm.Chat:HandleSay(client, text)
+    Psalm.chat:ProcessInput(client, text)
 
     return ""
 end)

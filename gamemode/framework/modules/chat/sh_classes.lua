@@ -47,7 +47,7 @@ Psalm.chat:Add("ic", {
     description  = "Speak in-character to nearby players.",
     hearDistance = 400,
     color        = CHAT_COLOR_DEFAULT,
-    font         = " Psalm.chat.text",
+    font         = "Psalm.chat.text",
     spamPoints   = 0.5,
     bUseQuotes   = true,
     OnRun = function(this, speaker, text, data)
@@ -98,7 +98,7 @@ Psalm.chat:Add("ooc", {
     noSpaceAfter = true,
     hearDistance = 600,
     color        = PSALM_COLOR_GRAY,
-    font         = " Psalm.chat.text",
+    font         = "Psalm.chat.text",
     spamPoints   = 1.0,
     bDeadCanSpeak = true,
     bNoGrammarCheck = true,
@@ -154,7 +154,7 @@ Psalm.chat:Add("ooc", {
     prefixes     = { "/y", "/yell", "/shout" },
     hearDistance = 700,
     color        = CHAT_COLOR_YELL,
-    font         = " Psalm.chat.text",
+    font         = "Psalm.chat.text",
     spamPoints   = 1.0,
     bUseQuotes   = true,
     OnRun = function(this, speaker, text, data)
@@ -218,7 +218,7 @@ Psalm.chat:Add("ooc", {
     prefixes     = { "/ac", "/adminchat" },
     noSpaceAfter = true,
     color        = CHAT_COLOR_ADMIN_TEXT,
-    font         = " Psalm.chat.text",
+    font         = "Psalm.chat.text",
     spamPoints   = 0.0,
     bGlobal      = false,
     bDeadCanSpeak = true,
@@ -249,7 +249,7 @@ Psalm.chat:Add("ooc", {
     prefixes     = { "/roll" },
     hearDistance = 400,
     color        = CHAT_COLOR_ROLL,
-    font         = " Psalm.chat.text",
+    font         = "Psalm.chat.text",
     spamPoints   = 0,
     bNoGrammarCheck = true,
     bDeadCanSpeak = true,
@@ -275,7 +275,7 @@ if ( SERVER ) then
     ---@param speaker Player Player attempting to send an OOC message.
     ---@return boolean bAllowed `true` when the speaker may send OOC right now.
     function  Psalm.chat:CheckOOCAllowed(speaker)
-        if ( !Psalm.util:IsValidPlayer(speaker) ) then return false end
+        if ( !Psalm.Util:IsValidPlayer(speaker) ) then return false end
 
         if ( PSALM_CONFIG_CHAT_OOC_ENABLED == false ) then
             speaker:ChatPrint("OOC chat is disabled on this server.")

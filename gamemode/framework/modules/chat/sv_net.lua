@@ -5,7 +5,7 @@ Psalm.Net:Hook("chat.send", function(client, text)
     if ( !Psalm.Util:IsValidPlayer(client) ) then return end
     if ( !isstring(text) ) then return end
 
-    Psalm.chat:HandleSay(client, text)
+    Psalm.chat:ProcessInput(client, text)
 end)
 
 -- Registered with `bNoDelay`, because opening and closing the chat box inside the dispatcher's cooldown is ordinary and a swallowed close would leave the indicator stuck on. That exemption is also what makes the redundancy check below load-bearing: `SetSyncVar` broadcasts unconditionally, so without it a client could toggle the flag at packet rate and turn one inbound message into one outbound message per connected player, indefinitely. Re-sending a state the player is already in is never anything a real client needs to do.

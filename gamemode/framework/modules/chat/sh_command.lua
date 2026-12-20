@@ -757,7 +757,7 @@ function Psalm.command:GetSuggestions(input, caller, limit)
         if ( def.name != canonical ) then continue end
         if ( !self:CanCallerSee(caller, def) ) then continue end
 
-        local score = Psalm.util:FuzzyMatch(body, canonical)
+        local score = Psalm.Util:FuzzyMatch(body, canonical)
         if ( score == nil ) then continue end
 
         scored[#scored + 1] = { def = def, score = score }

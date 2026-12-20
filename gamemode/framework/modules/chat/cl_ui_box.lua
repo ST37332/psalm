@@ -438,6 +438,16 @@ end
 
 function PANEL:OnTextChanged()
     local text = self:GetText()
+    local channel = "ic"
+    if ( Psalm.chat and isfunction(Psalm.chat.Parse) ) then
+        channel = Psalm.chat:Parse(text)
+    end
+
+    local class = Psalm.chat and Psalm.chat:GetClass(channel)
+    if ( IsValid(self.channelLabel) ) then
+        self.channelLabel:SetText("CHANNEL  " .. string.upper((class and class.displayName) or channel))
+        self.channelLabel:SetTextColor((class and class.color) or PSALM_COLOR_WHITE_50)
+    end
 
     hook.Run("ChatTextChanged", text)
 
@@ -457,6 +467,24 @@ AccessorFunc(PANEL, "bActive", "Active", FORCE_BOOL)
 
 function PANEL:Init()
     self:Align()
+
+    self.channelLabel = self:Add("DButton")
+    self.channelLabel:Dock(TOP)
+    self.channelLabel:DockMargin(8, 6, 8, 0)
+    self.channelLabel:SetTall(18)
+    self.channelLabel:SetFont("psalm.chat.command.meta")
+    self.channelLabel:SetTextColor(PSALM_COLOR_WHITE_50)
+    self.channelLabel:SetText("CHANNEL  IC")
+    self.channelLabel:SetContentAlignment(4)
+    self.channelLabel.Paint = function(button, width, height)
+        if ( button:IsHovered() ) then
+            surface.SetDrawColor(255, 255, 255, 12)
+            surface.DrawRect(0, 0, width, height)
+        end
+    end
+    self.channelLabel.DoClick = function()
+        if ( IsValid(self.entry) ) then self:CycleChannel() end
+    end
 
     self.scroll = self:Add("Psalm.chatbox.history")
     self.scroll:Dock(FILL)
@@ -575,6 +603,34 @@ function PANEL:Paint(width, height)
     Psalm.RX.Draw(4, 0, 0, width, height, PAINT_GRAY_DARKER)
 end
 
+function PANEL:CycleChannel()
+    if ( !IsValid(self.entry) or !Psalm.chat or !isfunction(Psalm.chat:GetClasses) ) then return end
+
+    local currentID = Psalm.chat:Parse(self.entry:GetText())
+    local channels = {}
+    for _, class in ipairs(Psalm.chat:GetClasses()) do
+        local prefix = Psalm.chat:GetPrefix(class.uniqueID)
+        if ( prefix and class.uniqueID != "ic" ) then
+            channels[#channels + 1] = { id = class.uniqueID, prefix = prefix, class = class }
+        end
+    end
+
+    table.sort(channels, function(a, b) return a.id < b.id end)
+    if ( #channels == 0 ) then return end
+
+    local index = 0
+    for i = 1, #channels do
+        if ( channels[i].id == currentID ) then index = i break end
+    end
+
+    local nextChannel = channels[(index % #channels) + 1]
+    local _, remainder = Psalm.chat:Parse(self.entry:GetText())
+    local text = nextChannel.prefix .. " " .. remainder
+    self.entry:SetText(text)
+    self.entry:SetCaretPos(#text)
+    self.entry:OnTextChanged()
+end
+
 function PANEL:CreateEntry()
     surface.SetFont("psalm.chat.text")
     local _, textHeight = surface.GetTextSize("W@")
@@ -582,7 +638,7 @@ function PANEL:CreateEntry()
     self.entry = self:Add("Psalm.chatbox.entry")
     self.entry:SetTall(textHeight + 8)
     self.entry:SetWide(self:GetWide() - 8)
-    self.entry:SetPos(self.x + 4, self.y + self:GetTall() - self.entry:GetTall() - 4)
+    self.entry:SetPos(4, self:GetTall() - self.entry:GetTall() - 4)
     self.entry:MakePopup()
 end
 
@@ -592,7 +648,7 @@ function PANEL:RepositionEntry()
     surface.SetFont("psalm.chat.text")
     local _, textHeight = surface.GetTextSize("W@")
     self.entry:SetSize(self:GetWide() - 8, textHeight + 8)
-    self.entry:SetPos(self.x + 4, self.y + self:GetTall() - self.entry:GetTall() - 4)
+    self.entry:SetPos(4, self:GetTall() - self.entry:GetTall() - 4)
 end
 
 function PANEL:SetActive(state)
@@ -613,6 +669,11 @@ function PANEL:SetActive(state)
 
         self.targetAlpha = 1
         return
+    end
+
+    if ( IsValid(self.channelLabel) ) then
+        self.channelLabel:SetText("CHANNEL  IC")
+        self.channelLabel:SetTextColor(PSALM_COLOR_WHITE_50)
     end
 
     if ( IsValid(self.entry) ) then

@@ -4,9 +4,11 @@
 ---@field oocTrack table<string, table> Per-SteamID64 OOC rate-limit tracking (`{ last, times }`).
 --- Chat registry + text pipeline + spam gate. Schemas and addons register chat classes through `Psalm.chat:Add`; the server dispatches via `Psalm.chat:Send`, and clients render through `Psalm.chatbox:AddText` from the `chat.message` net hook.
 Psalm.chat          = Psalm.chat or {}
+Psalm.Chat          = Psalm.chat
 Psalm.chat.classes  = Psalm.chat.classes or {}
 Psalm.chat.prefixes = Psalm.chat.prefixes or {}
 Psalm.chat.oocTrack = Psalm.chat.oocTrack or {}
+Psalm.chat.defaultClass = Psalm.chat.defaultClass or "ic"
 
 local LAST_SYMBOLS = {
     ["."] = true,
@@ -66,8 +68,24 @@ local SHORTCUTS = {
 local function RebuildPrefixIndex()
     Psalm.chat.prefixes = {}
 
+    local ordered = {}
     for uniqueID, def in pairs(Psalm.chat.classes) do
         local prefixes = def.prefixes or def.prefix
+        ordered[#ordered + 1] = { uniqueID = uniqueID, def = def, prefixes = prefixes }
+    end
+
+    table.sort(ordered, function(a, b)
+        local aLength = 0
+        local bLength = 0
+        if ( isstring(a.prefixes) ) then aLength = #a.prefixes elseif ( istable(a.prefixes) ) then for _, prefix in ipairs(a.prefixes) do aLength = math.max(aLength, isstring(prefix) and #prefix or 0) end end
+        if ( isstring(b.prefixes) ) then bLength = #b.prefixes elseif ( istable(b.prefixes) ) then for _, prefix in ipairs(b.prefixes) do bLength = math.max(bLength, isstring(prefix) and #prefix or 0) end end
+        if ( aLength != bLength ) then return aLength > bLength end
+        return a.uniqueID < b.uniqueID
+    end)
+
+    for _, item in ipairs(ordered) do
+        local uniqueID, def = item.uniqueID, item.def
+        local prefixes = item.prefixes
         if ( isstring(prefixes) ) then prefixes = { prefixes } end
         if ( !istable(prefixes) ) then continue end
 
@@ -136,7 +154,7 @@ function Psalm.chat:Add(uniqueID, def)
     self.classes[uniqueID] = def
     RebuildPrefixIndex()
 
-    if ( CLIENT and istable(def.prefixes) and Psalm.command and isfunction(Psalm.command.Add) ) then
+    if ( istable(def.prefixes) and Psalm.command and isfunction(Psalm.command.Add) ) then
         for i = 1, #def.prefixes do
             local prefix = def.prefixes[i]
             if ( !isstring(prefix) or string.sub(prefix, 1, 1) != "/" ) then continue end
@@ -177,13 +195,43 @@ function Psalm.chat:GetClass(uniqueID)
     return self.classes[uniqueID]
 end
 
+--- Returns registered chat classes in stable display order.
+---@realm shared
+---@return table classes
+function Psalm.chat:GetClasses()
+    local classes = {}
+    for uniqueID, def in pairs(self.classes) do
+        classes[#classes + 1] = def
+    end
+
+    table.sort(classes, function(a, b)
+        local aName = string.lower(a.displayName or a.uniqueID or "")
+        local bName = string.lower(b.displayName or b.uniqueID or "")
+        if ( aName == bName ) then return a.uniqueID < b.uniqueID end
+        return aName < bName
+    end)
+
+    return classes
+end
+
+--- Returns the first display prefix of a chat class, if it has one.
+---@realm shared
+---@param uniqueID string Chat class identifier.
+---@return string|nil prefix
+function Psalm.chat:GetPrefix(uniqueID)
+    local class = self.classes[uniqueID]
+    if ( !istable(class) or !istable(class.prefixes) ) then return nil end
+
+    return class.prefixes[1]
+end
+
 --- Resolves a raw input line to its chat class. Walks the prefix index; the first prefix that matches at the start of `text` wins. Returns the matched class uniqueID plus the remainder (with a single leading space stripped when the class is not `noSpaceAfter`).
 ---@realm shared
 ---@param text string Raw input line.
 ---@return string uniqueID Resolved chat class.
 ---@return string remainder Text after the prefix is stripped.
 function Psalm.chat:Parse(text)
-    if ( !isstring(text) or text == "" ) then return "ic", "" end
+    if ( !isstring(text) or text == "" ) then return self.defaultClass, "" end
 
     local lower = string.lower(text)
     for prefix, entry in pairs(self.prefixes) do
@@ -211,7 +259,7 @@ function Psalm.chat:Parse(text)
         end
     end
 
-    return "ic", text
+    return self.defaultClass, text
 end
 
 --- Expands chat shortcuts using whole-word frontiers so partial matches inside other words are left alone.
@@ -541,10 +589,15 @@ if ( SERVER ) then
 
         local bValidSpeaker = IsValid(speaker)
         if ( bValidSpeaker ) then
-            if ( !class:CanSay(speaker, text, data) ) then return end
-            if ( hook.Run("CanPlayerSendMessage", speaker, uniqueID, text, data) == false ) then return end
+            local canSay, canSayReason = class:CanSay(speaker, text, data)
+            if ( canSay == false ) then
+                return false, canSayReason or "You cannot use this chat channel."
+            end
+            if ( hook.Run("CanPlayerSendMessage", speaker, uniqueID, text, data) == false ) then
+                return false, "You cannot send this message."
+            end
 
-            if ( class.spamPoints > 0 and !self:SpamCheck(speaker, class.spamPoints) ) then return end
+            if ( class.spamPoints > 0 and !self:SpamCheck(speaker, class.spamPoints) ) then return false, "Message blocked by the spam filter." end
         end
 
         if ( isfunction(class.BeforeSend) ) then
@@ -559,7 +612,7 @@ if ( SERVER ) then
                 if ( !Psalm.Util:IsValidPlayer(listener) ) then continue end
                 if ( listener == speaker ) then continue end
 
-                if ( class.bGlobal or class:CanHear(speaker, listener, data) or self:CanOverhear(class, speaker, listener) ) then
+                if ( class.bGlobal or ( bValidSpeaker and class:CanHear(speaker, listener, data) ) or self:CanOverhear(class, speaker, listener) ) then
                     if ( hook.Run("CanPlayerReceiveMessage", listener, speaker, uniqueID, text, data) == false ) then
                         continue
                     end
@@ -569,7 +622,7 @@ if ( SERVER ) then
             end
         end
 
-        if ( receivers[1] == nil ) then return end
+        if ( receivers[1] == nil ) then return false, "No players can hear this message." end
 
         local rawText = text
         local hookResult = hook.Run("PlayerMessageSend", speaker, uniqueID, rawText, text, receivers, data)
@@ -584,6 +637,7 @@ if ( SERVER ) then
         self:LogMessage(speaker, class, uniqueID, text)
 
         hook.Run("PostPlayerSay", speaker, uniqueID, text, data)
+        return true
     end
 
     --- Normalises one inbound line into something safe to relay: stripped of the control characters that would otherwise reach every listener's markup renderer, trimmed, and truncated to `PSALM_CONFIG_CHAT_MESSAGE_MAX`. Nothing capped the length before, so a client could hand the server a 60 KB line and have it fanned out to the whole server once per listener - the cheapest bandwidth amplifier in the framework. Truncation is deliberate rather than a refusal: a legitimate overlong paste should still say something.
@@ -604,11 +658,12 @@ if ( SERVER ) then
         return text
     end
 
-    --- Server-side entrypoint for raw text from a client's chatbox or `PlayerSay` hook. Parses the prefix, branches into command dispatch when the resulting text starts with a command prefix, otherwise calls `Send`. Every line that is not a command is offered to the `GetPlayerChatClass(client, uniqueID, text)` hook first, which may name another class for it to go out on and a payload table to send with it.
+    --- Handles one raw input line from any server-side source. Returns a result table so engine and net callers share one routing path.
     ---@realm server
     ---@param client Player Speaker whose chatbox text is being handled.
     ---@param text string Raw text the client typed.
-    function Psalm.chat:HandleSay(client, text)
+    ---@return table|nil result `{handled, command, class, text}` or nil for invalid input.
+    function Psalm.chat:ProcessInput(client, text)
         if ( !Psalm.Util:IsValidPlayer(client) ) then return end
         if ( !isstring(text) ) then return end
 
@@ -619,27 +674,27 @@ if ( SERVER ) then
         local bucket = clientTable.Psalm or {}
         if ( bucket.spamMuted and CurTime() < (bucket.spamMutedUntil or 0) ) then
             client:ChatPrint("You are muted for " .. math.ceil((bucket.spamMutedUntil or CurTime()) - CurTime()) .. " more seconds.")
-            return
+            return { handled = true, muted = true }
         end
 
         local uniqueID, remainder = self:Parse(text)
 
-        if ( uniqueID == "ic" and Psalm.command ) then
+        if ( uniqueID == self.defaultClass and Psalm.command ) then
             local firstChar = string.sub(remainder, 1, 1)
             for i = 1, #Psalm.command.prefixes do
                 if ( firstChar == Psalm.command.prefixes[i] ) then
                     local name, rawArgs = Psalm.command:Parse(remainder)
                     if ( !name ) then
                         client:ChatPrint("Unknown command: " .. remainder)
-                        return
+                        return { handled = true, command = true, error = "Unknown command" }
                     end
 
-                    local _, result = Psalm.command:Run(client, name, rawArgs)
+                    local ok, result = Psalm.command:Run(client, name, rawArgs)
                     if ( isstring(result) and result != "" ) then
                         Psalm.command:PrintResult(client, result)
                     end
 
-                    return
+                    return { handled = true, command = true, name = name, ok = ok, result = result }
                 end
             end
         end
@@ -647,7 +702,16 @@ if ( SERVER ) then
         local override, data = hook.Run("GetPlayerChatClass", client, uniqueID, remainder)
         if ( isstring(override) and self.classes[override] ) then uniqueID = override end
 
-        self:Send(client, uniqueID, remainder, istable(data) and data or nil)
+        local sent, reason = self:Send(client, uniqueID, remainder, istable(data) and data or nil)
+        if ( sent == false and isstring(reason) and reason != "" ) then
+            client:ChatPrint(reason)
+        end
+
+        return { handled = true, class = uniqueID, text = remainder, ok = sent ~= false, error = reason }
+    end
+
+    function Psalm.chat:HandleSay(client, text)
+        return self:ProcessInput(client, text)
     end
 
     -- ---------------------------------------------------------------------------
