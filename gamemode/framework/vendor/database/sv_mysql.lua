@@ -33,6 +33,11 @@ mysql = mysql or {
 	module = "sqlite"
 }
 
+mysql.fallbackEnabled = mysql.fallbackEnabled != false
+mysql.fallbackUsed = mysql.fallbackUsed or false
+mysql.connected = mysql.connected or false
+mysql.connectionAttempt = mysql.connectionAttempt or 0
+
 local QueueTable = {}
 local tostring = tostring
 local table = table
@@ -488,13 +493,41 @@ end
 
 local UTF8MB4 = "ALTER DATABASE %s CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci"
 
+function mysql:UseLocalDatabase(reason)
+	if (self.module == "sqlite" and self.connected) then return true end
+
+	self.connectionAttempt = (self.connectionAttempt or 0) + 1
+	self.module = "sqlite"
+	self.fallbackUsed = true
+	self.connected = false
+	self.connection = nil
+
+	timer.Remove("mysql.KeepAlive")
+
+	MsgC(Color(255, 190, 60), "[Psalm DB] External database unavailable; using local sv.db.\n")
+	if (isstring(reason) and reason != "") then
+		MsgC(Color(255, 190, 60), "[Psalm DB] " .. reason .. "\n")
+	end
+
+	timer.Simple(0, function()
+		if (self.module == "sqlite" and !self.connected) then
+			self:OnConnected()
+		end
+	end)
+
+	return true
+end
+
 -- A function to connect to the MySQL database.
 function mysql:Connect(host, username, password, database, port, socket, flags)
 	port = port or 3306
+	self.connected = false
+	self.connectionAttempt = (self.connectionAttempt or 0) + 1
+	local attempt = self.connectionAttempt
 
 	if (self.module == "mysqloo") then
 		if (!istable(mysqloo)) then
-			require("mysqloo")
+			pcall(require, "mysqloo")
 		end
 
 		if (mysqloo) then
@@ -504,13 +537,25 @@ function mysql:Connect(host, username, password, database, port, socket, flags)
 
 			local clientFlag = flags or 0
 
+			local connected, connection
 			if (!isstring(socket)) then
-				self.connection = mysqloo.connect(host, username, password, database, port)
+				connected, connection = pcall(mysqloo.connect, host, username, password, database, port)
 			else
-				self.connection = mysqloo.connect(host, username, password, database, port, socket, clientFlag)
+				connected, connection = pcall(mysqloo.connect, host, username, password, database, port, socket, clientFlag)
 			end
 
+			if (!connected or !connection) then
+				if (self.fallbackEnabled) then
+					self:UseLocalDatabase(tostring(connection or "mysqloo.connect failed"))
+				else
+					ErrorNoHalt("[mysql] Unable to create external database connection: " .. tostring(connection) .. "\n")
+				end
+				return
+			end
+
+			self.connection = connection
 			self.connection.onConnected = function(connection)
+				if (attempt != self.connectionAttempt or self.module != "mysqloo") then return end
 		        local success, error_message = connection:setCharacterSet("utf8mb4")
 
 		        if (!success) then
@@ -524,21 +569,32 @@ function mysql:Connect(host, username, password, database, port, socket, flags)
 			end
 
 			self.connection.onConnectionFailed = function(database, errorText)
+				if (attempt != self.connectionAttempt or self.module != "mysqloo") then return end
 				mysql:OnConnectionFailed(errorText)
 			end
 
 			self.connection:connect()
 
 			timer.Create("mysql.KeepAlive", 300, 0, function()
-				self.connection:ping()
+				if (self.module == "mysqloo" and self.connection and self.connection:ping() == false) then
+					self:OnConnectionFailed("External database connection was lost.")
+				end
 			end)
 		else
-			ErrorNoHalt(string.format(MODULE_NOT_EXIST, self.module))
+			if (self.fallbackEnabled) then
+				self:UseLocalDatabase(string.format(MODULE_NOT_EXIST, self.module))
+			else
+				ErrorNoHalt(string.format(MODULE_NOT_EXIST, self.module))
+			end
 		end
 	elseif (self.module == "sqlite") then
 		timer.Simple(0, function()
-			mysql:OnConnected()
+			if (attempt == self.connectionAttempt and self.module == "sqlite") then
+				mysql:OnConnected()
+			end
 		end)
+	elseif (self.fallbackEnabled) then
+		self:UseLocalDatabase("Unsupported database adapter: " .. tostring(self.module))
 	end
 end
 
@@ -633,16 +689,28 @@ end
 
 -- Called when the database connects sucessfully.
 function mysql:OnConnected()
-	MsgC(Color(25, 235, 25), "[mysql] Connected to the database!\n")
+	if (self.connected) then return end
+	self.connected = true
 
-	hook.Run("DatabaseConnected")
+	if (self.module == "sqlite") then
+		MsgC(Color(25, 235, 25), "[Psalm DB] Connected to local sv.db.\n")
+	else
+		MsgC(Color(25, 235, 25), "[Psalm DB] Connected to the external database.\n")
+	end
+
+	hook.Run("DatabaseConnected", self.module, self.fallbackUsed)
 end
 
 -- Called when the database connection fails.
 function mysql:OnConnectionFailed(errorText)
-	ErrorNoHalt(string.format("[mysql] Unable to connect to the database!\n%s\n", errorText))
+	if (self.module != "mysqloo") then return end
 
+	ErrorNoHalt(string.format("[Psalm DB] Unable to connect to the external database!\n%s\n", tostring(errorText)))
 	hook.Run("DatabaseConnectionFailed", errorText)
+
+	if (self.fallbackEnabled) then
+		self:UseLocalDatabase(errorText)
+	end
 end
 
 -- A function to check whether or not the module is connected to a database.

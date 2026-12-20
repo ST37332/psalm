@@ -4,5 +4,6 @@ Psalm.DB.Database = {
     username = 'root',
     password = '',
     database = 'myhost',
-    port = 3306
+    port = 3306,
+    fallbackToSQLite = true
 }

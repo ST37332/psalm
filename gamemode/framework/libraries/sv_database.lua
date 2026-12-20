@@ -20,6 +20,7 @@ function DB.Connect()
 	-- Resolve it at connection time rather than retaining the pre-schema table.
 	DB.config = DB.Database or DB.config or {}
 	DB.config.adapter = DB.config.adapter or "sqlite"
+	mysql.fallbackEnabled = DB.config.fallbackToSQLite != false
 
 	local dbmodule = DB.config.adapter
 	local hostname = DB.config.hostname
@@ -78,8 +79,12 @@ function DB.WipeTables(callback)
 	query:Execute()
 end
 
+hook.Add("DatabaseConnected", "Psalm.Database.LoadTables", function()
+	DB.LoadTables()
+end)
+
 hook.Add("InitPostEntity", "psDatabaseConnect", function()
-	-- Connect to the database using SQLite, mysqoo, or tmysql4.
+	-- Connect to the configured external database, or fall back to the local sv.db SQLite database.
 	DB.Connect()
 end)
 
