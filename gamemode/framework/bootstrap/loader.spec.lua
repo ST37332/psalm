@@ -250,7 +250,7 @@ test('real entrypoints + source manifest audit on SERVER and distributed CLIENT'
             if not sources[path] then put(fs, path, 'return true') end
         end
     end
-    local names = { 'animation', 'chat', 'option', 'player', 'sync', 'tree' }
+    local names = { 'admin', 'animation', 'chat', 'option', 'player', 'sync', 'tree' }
     for _, name in ipairs(names) do
         local path = 'framework/modules/' .. name .. '/module.lua'
         real(path)
@@ -316,7 +316,7 @@ test('real entrypoints + source manifest audit on SERVER and distributed CLIENT'
     local c = environment(false, clientFS)
     c.include('cl_init.lua')
     assert(c.Psalm.Booted and c.boxReady and c.treeReady)
-    assert(#c.Psalm.Modules:GetOrdered() == 6)
+    assert(#c.Psalm.Modules:GetOrdered() == 7)
     -- Optional exhaustive real-file coverage, with no dependency required for
     -- the standalone VFS suite (LuaFileSystem merely enables inventory audit).
     local ok, lfs = pcall(require, 'lfs')
