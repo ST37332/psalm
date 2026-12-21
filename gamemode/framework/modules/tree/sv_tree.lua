@@ -28,6 +28,39 @@ local function ensureState(ply)
     return ply.PsTreeUnlocked
 end
 
+local function ensurePoints(ply)
+    ply.PsTreePoints = ply.PsTreePoints or {}
+    return ply.PsTreePoints
+end
+
+local function savePoints(ply)
+    if ply.SetData then ply:SetData("treePoints", ensurePoints(ply), true) end
+end
+
+function Tree.GetPoints(ply, pointType)
+    if not IsValid(ply) or not pointType then return 0 end
+    return tonumber(ensurePoints(ply)[pointType]) or 0
+end
+
+function Tree.SetPoints(ply, pointType, amount)
+    if not IsValid(ply) or not Tree.PointTypes[pointType] then return false end
+    amount = tonumber(amount)
+    if not amount or amount < 0 then return false end
+    ensurePoints(ply)[pointType] = math.floor(amount)
+    savePoints(ply)
+    Tree.TouchState()
+    syncPlayer(ply)
+    hook.Run("Psalm.Tree.OnPointsChanged", ply, pointType, ensurePoints(ply)[pointType])
+    return true
+end
+
+function Tree.AddPoints(ply, pointType, amount)
+    if not IsValid(ply) or not Tree.PointTypes[pointType] then return false end
+    amount = tonumber(amount)
+    if not amount then return false end
+    return Tree.SetPoints(ply, pointType, math.max(0, Tree.GetPoints(ply, pointType) + amount))
+end
+
 local function cascadeLock(ply, id)
     local state = ensureState(ply)
     if not state[id] then return false end
@@ -64,6 +97,14 @@ local function tryUnlock(ply, id)
     if not Tree.HasPrereqs(ply, id) then
         return result(false, "missing_prereqs", id, {missing = Tree.GetMissingPrereqs(ply, id)})
     end
+    if not Tree.CanAfford(ply, id) then
+        local tree = Tree.Trees[node.tree]
+        return result(false, "not_enough_points", id, {
+            points = tree and tree.points,
+            balance = tree and Tree.GetPoints(ply, tree.points) or 0,
+            cost = node.cost,
+        })
+    end
 
     if node.canUnlock then
         local ok, allowed = pcall(node.canUnlock, ply)
@@ -74,11 +115,20 @@ local function tryUnlock(ply, id)
         if not allowed then return result(false, "conditions_not_met", id) end
     end
 
+    local tree = Tree.Trees[node.tree]
+    if tree and tree.points and node.cost > 0 then
+        local points = Tree.GetPoints(ply, tree.points)
+        ensurePoints(ply)[tree.points] = points - node.cost
+        savePoints(ply)
+        Tree.TouchState()
+        hook.Run("Psalm.Tree.OnPointsChanged", ply, tree.points, points - node.cost)
+    end
+
     ensureState(ply)[id] = true
     Tree.TouchState()
-    if node.onUnlock then
-        local ok, err = pcall(node.onUnlock, ply)
-        if not ok then ErrorNoHalt("[Psalm.Tree] onUnlock error '" .. id .. "': " .. tostring(err) .. "\n") end
+    if node.OnReceipt then
+        local ok, err = pcall(node.OnReceipt, ply)
+        if not ok then ErrorNoHalt("[Psalm.Tree] OnReceipt error '" .. id .. "': " .. tostring(err) .. "\n") end
     end
     syncPlayer(ply)
     hook.Run("Psalm.Tree.OnUnlocked", ply, id)
@@ -113,7 +163,19 @@ end
 local function initPlayer(ply)
     ensureState(ply)
     timer.Simple(1, function()
-        if IsValid(ply) then syncPlayer(ply) end
+        if not IsValid(ply) then return end
+        local stored = ply.GetData and ply:GetData("treePoints", nil)
+        if type(stored) == "table" then ply.PsTreePoints = stored end
+        local points = ensurePoints(ply)
+        local changed = false
+        for _, tree in ipairs(Tree.GetTrees()) do
+            if tree.points and points[tree.points] == nil then
+                points[tree.points] = tree.startingPoints
+                changed = true
+            end
+        end
+        if changed or type(stored) ~= "table" then savePoints(ply) end
+        syncPlayer(ply)
     end)
 end
 

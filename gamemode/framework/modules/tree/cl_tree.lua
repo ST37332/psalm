@@ -4,11 +4,15 @@ local function applySnapshot(snapshot)
     if type(snapshot) ~= "table" then return end
     local unlocked = snapshot.unlocked or snapshot
     if type(unlocked) ~= "table" then unlocked = {} end
+    local points = snapshot.points or {}
+    if type(points) ~= "table" then points = {} end
     Psalm.Tree.ClientSnapshot = {
         version = tonumber(snapshot.version) or 0,
         unlocked = unlocked,
+        points = points,
     }
     Psalm.Tree.ClientUnlocked = unlocked
+    Psalm.Tree.ClientPoints = points
     hook.Run("Psalm.Tree.OnClientSync", Psalm.Tree.ClientSnapshot)
 end
 
@@ -39,6 +43,8 @@ local COL_LOCKED         = Color( 75,  75,  80)
 local COL_LOCKED_BG      = Color( 26,  26,  28, 220)
 local COL_BLOCKED        = Color(200,  60,  60)
 local COL_BLOCKED_BG     = Color( 55,  20,  22, 230)
+local COL_NO_POINTS      = Color(230, 170,  60)
+local COL_NO_POINTS_BG   = Color( 62,  48,  20, 230)
 local COL_TEXT           = Color(235, 235, 235)
 local COL_TEXT_DIM       = Color(145, 145, 150)
 local COL_TEXT_BLOCKED   = Color(220, 130, 130)
@@ -401,6 +407,8 @@ function CANVAS:PaintNode(node, lp, sx, sy, w, h)
         bg, border = COL_AVAILABLE_BG, COL_AVAILABLE
     elseif state == Psalm.Tree.STATE_BLOCKED then
         bg, border = COL_BLOCKED_BG, COL_BLOCKED
+    elseif state == Psalm.Tree.STATE_NO_POINTS then
+        bg, border = COL_NO_POINTS_BG, COL_NO_POINTS
     else
         bg, border = COL_LOCKED_BG, COL_LOCKED
     end
@@ -499,6 +507,7 @@ function CANVAS:PaintTooltip(node, canvasW, canvasH)
     local border = state == Psalm.Tree.STATE_UNLOCKED  and COL_UNLOCKED
                 or state == Psalm.Tree.STATE_AVAILABLE and COL_AVAILABLE
                 or state == Psalm.Tree.STATE_BLOCKED   and COL_BLOCKED
+                or state == Psalm.Tree.STATE_NO_POINTS and COL_NO_POINTS
                 or COL_LOCKED
     surface.SetDrawColor(border)
     surface.DrawOutlinedRect(tx, ty, TT_W, TT_H, 2)
@@ -588,6 +597,11 @@ function CANVAS:PaintTooltip(node, canvasW, canvasH)
         local bname = bid and (Psalm.Tree.Nodes[bid] and Psalm.Tree.Nodes[bid].name) or "?"
         actionText = "✖  Заблокировано выбором: " .. bname
         actionCol  = COL_BLOCKED
+    elseif state == Psalm.Tree.STATE_NO_POINTS then
+        local tree = Psalm.Tree.Trees[node.tree]
+        local balance = tree and Psalm.Tree.GetPoints(lp, tree.points) or 0
+        actionText = "✖  Недостаточно очков: " .. balance .. "/" .. node.cost
+        actionCol  = COL_NO_POINTS
     else
         actionText, actionCol = "✖  Требования не выполнены", COL_TEXT_DIM
     end
@@ -626,6 +640,27 @@ local function CreateFrame(initialTreeId)
     title:SizeToContents()
     title:SetPos(30, 12)
 
+    local pointsLabel = vgui.Create("DLabel", frame)
+    pointsLabel:SetFont("DermaDefaultBold")
+    pointsLabel:SetTextColor(Color(220, 190, 90))
+    pointsLabel:SetPos(320, 25)
+    pointsLabel:SetSize(360, 20)
+    local function UpdatePointsLabel(treeId)
+        local tree = Psalm.Tree.Trees[treeId]
+        if not tree or not tree.points then
+            pointsLabel:SetText("")
+            return
+        end
+        local pointType = Psalm.Tree.GetPointsType(tree.points)
+        local name = pointType and pointType.name or tree.points
+        pointsLabel:SetText(name .. ": " .. Psalm.Tree.GetPoints(LocalPlayer(), tree.points))
+    end
+    hook.Add("Psalm.Tree.OnClientSync", pointsLabel, function()
+        if IsValid(pointsLabel) and IsValid(Psalm.Tree.Frame) and Psalm.Tree.Frame.Canvas then
+            UpdatePointsLabel(Psalm.Tree.Frame.Canvas.treeId)
+        end
+    end)
+
     local TAB_Y, TAB_H, TAB_W, TAB_GAP = 56, 36, 180, 6
     local tabBar = vgui.Create("DPanel", frame)
     tabBar:SetPos(30, TAB_Y)
@@ -644,6 +679,7 @@ local function CreateFrame(initialTreeId)
     local function SwitchTree(treeId)
         if not IsValid(canvas) then return end
         canvas:SetTree(treeId)
+        UpdatePointsLabel(treeId)
         for tid, btn in pairs(tabs) do
             if IsValid(btn) then btn:SetActive(tid == treeId) end
         end
@@ -685,6 +721,11 @@ local function CreateFrame(initialTreeId)
     hint:SetTextColor(Color(180, 180, 180))
     hint:SetContentAlignment(6)
     hint:SetText("ЛКМ — выбрать | перетаскивание — панорама | Колесо — зум | ESC — закрыть")
+
+    frame.OnRemove = function(self)
+        hook.Remove("Psalm.Tree.OnClientSync", pointsLabel)
+        if Psalm.Tree.Frame == self then Psalm.Tree.Frame = nil end
+    end
 
     Psalm.Tree.Frame = frame
     return frame

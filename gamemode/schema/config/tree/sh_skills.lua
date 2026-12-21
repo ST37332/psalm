@@ -1,11 +1,16 @@
-local function hasPoints(ply, n) return (ply.PsPoints or 0) >= n end
-local function spend(ply, n)     ply.PsPoints = (ply.PsPoints or 0) - n end
+Psalm.Tree.RegisterPoints({
+    id      = 'skill_point',
+    name    = L('points.skill'),
+    color   = Color(160, 60, 0)
+})
 
 Psalm.Tree.RegisterTree({
-    id    = "skills",
-    name  = "Навыки",
-    color = Color(80, 200, 80),
-    order = 1,
+    id            = "skills",
+    name          = "Навыки",
+    color         = Color(80, 200, 80),
+    points        = "skill_point",
+    startingPoints = 1,
+    order         = 1,
 })
 
 Psalm.Tree.RegisterBranch({
@@ -32,5 +37,9 @@ Psalm.Tree.RegisterNode({
     prerequisites = { "medicine_root" },
     description   = "умение распознавать болезни и травмы по симптомам.",
     cost          = 1,
+    OnReceipt     = function(ply)
+        -- Эффект ноды применяется к игроку здесь.
+        ply:SetNWBool("Psalm.MedicineDiagnosis", true)
+    end,
     effects       = { "Улучшает вероятность правильно вылечить травму или болезнь." },
 })

@@ -4,20 +4,23 @@ Psalm.Tree = Psalm.Tree or {}
 local Tree = Psalm.Tree
 
 Tree.Trees          = Tree.Trees or {}
+Tree.PointTypes     = Tree.PointTypes or {}
 Tree.Branches       = Tree.Branches or {}
 Tree.Nodes          = Tree.Nodes or {}
 Tree.NodeOrder      = Tree.NodeOrder or {}
 Tree.ClientUnlocked = Tree.ClientUnlocked or {}
-Tree.ClientSnapshot = Tree.ClientSnapshot or {version = 0, unlocked = Tree.ClientUnlocked}
+Tree.ClientPoints = Tree.ClientPoints or {}
+Tree.ClientSnapshot = Tree.ClientSnapshot or {version = 0, unlocked = Tree.ClientUnlocked, points = Tree.ClientPoints}
 Tree.PendingLinks   = Tree.PendingLinks or {}
 Tree._treeCounter   = Tree._treeCounter or 0
 Tree._branchCounter = Tree._branchCounter or 0
 Tree._snapshotVersion = Tree._snapshotVersion or 0
 
-Tree.STATE_LOCKED    = 0
-Tree.STATE_AVAILABLE = 1
-Tree.STATE_UNLOCKED  = 2
-Tree.STATE_BLOCKED   = 3
+Tree.STATE_LOCKED       = 0
+Tree.STATE_AVAILABLE    = 1
+Tree.STATE_UNLOCKED     = 2
+Tree.STATE_BLOCKED      = 3
+Tree.STATE_NO_POINTS    = 4
 
 local NODE_W, NODE_H = 190, 100
 local NODE_Y_SPACING = 140
@@ -52,18 +55,42 @@ local function sortedValues(source, comparator)
     return out
 end
 
+function Tree.RegisterPoints(data)
+    if type(data) ~= "table" or type(data.id) ~= "string" or data.id == "" then
+        return false, "invalid point type"
+    end
+    if Tree.PointTypes[data.id] then return false, "point type already registered: " .. data.id end
+
+    data.name = data.name or data.id
+    data.color = data.color or Color(160, 160, 160)
+    Tree.PointTypes[data.id] = data
+    return true
+end
+
+function Tree.GetPointsType(id) return Tree.PointTypes[id] end
+Tree.RegisterPointType = Tree.RegisterPoints
+Tree.GetPointType = Tree.GetPointsType
+
 function Tree.RegisterTree(data)
     if type(data) ~= "table" or type(data.id) ~= "string" or data.id == "" then
         return false, "invalid tree"
     end
     if Tree.Trees[data.id] then return false, "tree already registered: " .. data.id end
 
+    local pointType = data.points or data.pointType or data.pointsId
+    if type(pointType) == "table" then pointType = pointType.id end
+    if pointType ~= nil and (type(pointType) ~= "string" or not Tree.PointTypes[pointType]) then
+        return false, "unknown point type for tree: " .. tostring(pointType)
+    end
+
     Tree._treeCounter = Tree._treeCounter + 1
     data.name = data.name or data.id
     data.icon = data.icon or ""
     data.color = data.color or Color(0, 150, 255)
-    data.order = data.order or Tree._treeCounter
+    data.points = pointType
+    data.startingPoints = math.max(0, math.floor(tonumber(data.startingPoints) or 0))
     data.branches = data.branches or {}
+    data.order = data.order or Tree._treeCounter
     data.nodes = data.nodes or {}
     Tree.Trees[data.id] = data
     return true
@@ -244,6 +271,9 @@ function Tree.RegisterNode(data)
     data.description = data.description or ""
     data.default = data.default == true
     data.cost = tonumber(data.cost) or 0
+    if data.cost < 0 then return false, "node cost cannot be negative: " .. data.id end
+    data.OnReceipt = data.OnReceipt or data.onUnlock
+    data.onUnlock = data.OnReceipt
     data.hidden = data.hidden == true
     data.pos = data.pos or {x = 0, y = 0}
     data.prerequisites = copyList(data.prerequisites)
@@ -289,6 +319,29 @@ function Tree.GetUnlocked(ply)
         return ply.PsTreeUnlocked
     end
     return Tree.ClientUnlocked or {}
+end
+
+function Tree.GetPoints(ply, pointType)
+    if not pointType then return 0 end
+    if SERVER then
+        if not IsValid(ply) then return 0 end
+        ply.PsTreePoints = ply.PsTreePoints or {}
+        return tonumber(ply.PsTreePoints[pointType]) or 0
+    end
+    return tonumber(Tree.ClientPoints[pointType]) or 0
+end
+
+function Tree.GetTreePoints(ply, treeId)
+    local tree = Tree.Trees[treeId]
+    return tree and Tree.GetPoints(ply, tree.points) or 0
+end
+
+function Tree.CanAfford(ply, nodeId)
+    local node = Tree.Nodes[nodeId]
+    if not node or node.cost <= 0 then return true end
+    local tree = Tree.Trees[node.tree]
+    if not tree or not tree.points then return true end
+    return Tree.GetPoints(ply, tree.points) >= node.cost
 end
 
 function Tree.IsUnlocked(ply, id)
@@ -350,11 +403,13 @@ function Tree.GetBlockingNode(ply, id)
 end
 
 function Tree.GetState(ply, id)
-    if not Tree.Nodes[id] then return Tree.STATE_LOCKED end
+    local node = Tree.Nodes[id]
+    if not node then return Tree.STATE_LOCKED end
     if Tree.IsUnlocked(ply, id) then return Tree.STATE_UNLOCKED end
     if Tree.IsBlocked(ply, id) then return Tree.STATE_BLOCKED end
-    if Tree.HasPrereqs(ply, id) then return Tree.STATE_AVAILABLE end
-    return Tree.STATE_LOCKED
+    if not Tree.HasPrereqs(ply, id) then return Tree.STATE_LOCKED end
+    if not Tree.CanAfford(ply, id) then return Tree.STATE_NO_POINTS end
+    return Tree.STATE_AVAILABLE
 end
 
 function Tree.IsVisible(ply, id)
@@ -369,7 +424,17 @@ function Tree.IsVisible(ply, id)
 end
 
 function Tree.Snapshot(ply)
-    return {version = Tree._snapshotVersion, unlocked = copyState(Tree.GetUnlocked(ply))}
+    local points = {}
+    if SERVER and IsValid(ply) then
+        for id in pairs(Tree.PointTypes) do points[id] = Tree.GetPoints(ply, id) end
+    elseif not SERVER then
+        for id, value in pairs(Tree.ClientPoints) do points[id] = value end
+    end
+    return {
+        version = Tree._snapshotVersion,
+        unlocked = copyState(Tree.GetUnlocked(ply)),
+        points = points,
+    }
 end
 
 function Tree.Validate()
