@@ -1,501 +1,410 @@
+Psalm = Psalm or {}
 Psalm.Tree = Psalm.Tree or {}
 
-Psalm.Tree.Trees          = Psalm.Tree.Trees or {}
-Psalm.Tree.Branches       = Psalm.Tree.Branches or {}
-Psalm.Tree.Nodes          = Psalm.Tree.Nodes or {}
-Psalm.Tree.NodeOrder      = Psalm.Tree.NodeOrder or {}
-Psalm.Tree.ClientUnlocked = Psalm.Tree.ClientUnlocked or {}
-Psalm.Tree.PendingLinks   = Psalm.Tree.PendingLinks or {}
-Psalm.Tree._treeCounter   = Psalm.Tree._treeCounter or 0
-Psalm.Tree._branchCounter = Psalm.Tree._branchCounter or 0
+local Tree = Psalm.Tree
 
-Psalm.Tree.STATE_LOCKED    = 0
-Psalm.Tree.STATE_AVAILABLE = 1
-Psalm.Tree.STATE_UNLOCKED  = 2
-Psalm.Tree.STATE_BLOCKED   = 3
+Tree.Trees          = Tree.Trees or {}
+Tree.Branches       = Tree.Branches or {}
+Tree.Nodes          = Tree.Nodes or {}
+Tree.NodeOrder      = Tree.NodeOrder or {}
+Tree.ClientUnlocked = Tree.ClientUnlocked or {}
+Tree.ClientSnapshot = Tree.ClientSnapshot or {version = 0, unlocked = Tree.ClientUnlocked}
+Tree.PendingLinks   = Tree.PendingLinks or {}
+Tree._treeCounter   = Tree._treeCounter or 0
+Tree._branchCounter = Tree._branchCounter or 0
+Tree._snapshotVersion = Tree._snapshotVersion or 0
 
--- Лэйаут
-local NODE_W, NODE_H   = 190, 100
-local NODE_Y_SPACING   = 140
-local NODE_X_SPACING   = NODE_W * 1.25
-local BRANCH_GAP       = 120
+Tree.STATE_LOCKED    = 0
+Tree.STATE_AVAILABLE = 1
+Tree.STATE_UNLOCKED  = 2
+Tree.STATE_BLOCKED   = 3
 
-----------------------------------------------------------------
--- TREES
-----------------------------------------------------------------
+local NODE_W, NODE_H = 190, 100
+local NODE_Y_SPACING = 140
+local NODE_X_SPACING = NODE_W * 1.25
+local BRANCH_GAP = 120
 
-function Psalm.Tree.RegisterTree(data)
-    if type(data) ~= "table" or type(data.id) ~= "string" then
-        return false, "invalid tree"
+local function contains(list, value)
+    for _, item in ipairs(list or {}) do
+        if item == value then return true end
     end
-    if Psalm.Tree.Trees[data.id] then
-        return false, "tree already registered: " .. data.id
-    end
-
-    Psalm.Tree._treeCounter = Psalm.Tree._treeCounter + 1
-    data.name  = data.name  or data.id
-    data.icon  = data.icon  or ""
-    data.color = data.color or Color(0, 150, 255)
-    data.order = data.order or Psalm.Tree._treeCounter
-
-    Psalm.Tree.Trees[data.id] = data
-    return true
+    return false
 end
 
-function Psalm.Tree.GetTree(id) return Psalm.Tree.Trees[id] end
-
-function Psalm.Tree.GetTrees()
-    local list = {}
-    for _, t in pairs(Psalm.Tree.Trees) do table.insert(list, t) end
-    table.sort(list, function(a, b) return (a.order or 0) < (b.order or 0) end)
-    return list
-end
-
-----------------------------------------------------------------
--- BRANCHES
-----------------------------------------------------------------
-
-function Psalm.Tree.RegisterBranch(data)
-    if type(data) ~= "table" or type(data.id) ~= "string" then
-        return false, "invalid branch"
-    end
-    if Psalm.Tree.Branches[data.id] then
-        return false, "branch already registered: " .. data.id
-    end
-    local tree = Psalm.Tree.Trees[data.tree]
-    if not tree then
-        return false, "unknown tree for branch: " .. tostring(data.tree)
-    end
-
-    Psalm.Tree._branchCounter = Psalm.Tree._branchCounter + 1
-    data.name  = data.name  or data.id
-    data.color = data.color or tree.color or Color(150, 150, 150)
-    data.order = data.order or Psalm.Tree._branchCounter
-    data.tree  = tree.id
-
-    Psalm.Tree.Branches[data.id] = data
-    return true
-end
-
-function Psalm.Tree.GetBranch(id) return Psalm.Tree.Branches[id] end
-
-function Psalm.Tree.GetBranchesInTree(treeId)
-    local list = {}
-    for _, b in pairs(Psalm.Tree.Branches) do
-        if b.tree == treeId then table.insert(list, b) end
-    end
-    table.sort(list, function(a, b) return (a.order or 0) < (b.order or 0) end)
-    return list
-end
-
-function Psalm.Tree.GetNodesInBranch(branchId)
+local function copyList(list)
     local out = {}
-    for _, id in ipairs(Psalm.Tree.NodeOrder) do
-        if Psalm.Tree.Nodes[id].branch == branchId then
-            table.insert(out, id)
-        end
+    for _, value in ipairs(list or {}) do out[#out + 1] = value end
+    return out
+end
+
+local function copyState(state)
+    local out = {}
+    for id, value in pairs(state or {}) do
+        if value == true then out[id] = true end
     end
     return out
 end
 
-----------------------------------------------------------------
--- LAYOUT
-----------------------------------------------------------------
-
-local function CalcBranchLayout(branchId)
-    local nodes = Psalm.Tree.GetNodesInBranch(branchId)
-    if #nodes == 0 then return {}, {} end
-
-    -- Глубина: максимальная длина пути внутри этого бранча
-    local depth, visiting = {}, {}
-    local function calcDepth(id)
-        if depth[id] ~= nil then return depth[id] end
-        if visiting[id] then return 0 end
-        visiting[id] = true
-
-        local n = Psalm.Tree.Nodes[id]
-        local d = 0
-        if not n.default then
-            local maxD, hasParent = 0, false
-            for _, preId in ipairs(n.prerequisites) do
-                local pre = Psalm.Tree.Nodes[preId]
-                if pre and pre.branch == branchId then
-                    hasParent = true
-                    maxD = math.max(maxD, calcDepth(preId) + 1)
-                end
-            end
-            for _, preId in ipairs(n.prerequisites_any) do
-                local pre = Psalm.Tree.Nodes[preId]
-                if pre and pre.branch == branchId then
-                    hasParent = true
-                    maxD = math.max(maxD, calcDepth(preId) + 1)
-                end
-            end
-            if hasParent then d = maxD end
-        end
-        depth[id] = d
-        return d
-    end
-    for _, id in ipairs(nodes) do calcDepth(id) end
-
-    -- Группируем по глубинам
-    local layers, maxDepth = {}, 0
-    for _, id in ipairs(nodes) do
-        local d = depth[id] or 0
-        layers[d] = layers[d] or {}
-        table.insert(layers[d], id)
-        maxDepth = math.max(maxDepth, d)
-    end
-
-    -- X: раскладка послойно, сортировка по позиции родителей (барицентр)
-    local xPos = {}
-    local regIndex = {}
-    for i, id in ipairs(Psalm.Tree.NodeOrder) do regIndex[id] = i end
-
-    local function barycenter(n)
-        local sum, cnt = 0, 0
-        for _, p in ipairs(n.prerequisites) do
-            if xPos[p] then sum = sum + xPos[p]; cnt = cnt + 1 end
-        end
-        for _, p in ipairs(n.prerequisites_any) do
-            if xPos[p] then sum = sum + xPos[p]; cnt = cnt + 1 end
-        end
-        return cnt > 0 and sum / cnt or 0
-    end
-
-    for d = 0, maxDepth do
-        local layer = layers[d]
-        if layer and #layer > 0 then
-            table.sort(layer, function(a, b)
-                local av = barycenter(Psalm.Tree.Nodes[a])
-                local bv = barycenter(Psalm.Tree.Nodes[b])
-                if math.abs(av - bv) > 0.01 then return av < bv end
-                return (regIndex[a] or 0) < (regIndex[b] or 0)
-            end)
-            local count = #layer
-            for i, id in ipairs(layer) do
-                xPos[id] = (i - (count + 1) / 2) * NODE_X_SPACING
-            end
-        end
-    end
-
-    -- Сохраняем относительные координаты
-    local rel = {}
-    for _, id in ipairs(nodes) do
-        rel[id] = {
-            rx = xPos[id] or 0,
-            ry = (depth[id] or 0) * NODE_Y_SPACING,
-        }
-    end
-    return rel, depth
+local function sortedValues(source, comparator)
+    local out = {}
+    for _, value in pairs(source) do out[#out + 1] = value end
+    table.sort(out, comparator)
+    return out
 end
 
-function Psalm.Tree.RebuildTreeLayout(treeId)
-    local tree = Psalm.Tree.Trees[treeId]
-    if not tree then return end
-
-    local branches = Psalm.Tree.GetBranchesInTree(treeId)
-    if #branches == 0 then return end
-
-    -- Относительные позиции + ширины бранчей
-    local relPos, branchBounds = {}, {}
-    for _, branch in ipairs(branches) do
-        local rel = CalcBranchLayout(branch.id)
-        local minX, maxX = math.huge, -math.huge
-        for id, r in pairs(rel) do
-            relPos[id] = r
-            minX = math.min(minX, r.rx - NODE_W * 0.5)
-            maxX = math.max(maxX, r.rx + NODE_W * 0.5)
-        end
-        if minX == math.huge then minX, maxX = 0, 0 end
-        branchBounds[branch.id] = { minX = minX, maxX = maxX }
+function Tree.RegisterTree(data)
+    if type(data) ~= "table" or type(data.id) ~= "string" or data.id == "" then
+        return false, "invalid tree"
     end
+    if Tree.Trees[data.id] then return false, "tree already registered: " .. data.id end
 
-    -- Собираем бранчи в один ряд
-    local cursorX, branchOffset = 0, {}
-    for _, branch in ipairs(branches) do
-        local b = branchBounds[branch.id]
-        local width = b.maxX - b.minX
-        branchOffset[branch.id] = cursorX - b.minX
-        cursorX = cursorX + width + BRANCH_GAP
-    end
-
-    local totalWidth   = cursorX - BRANCH_GAP
-    local centerOffset = -totalWidth * 0.5
-
-    -- Применяем финальные координаты
-    for _, branch in ipairs(branches) do
-        local bOff = (branchOffset[branch.id] or 0) + centerOffset
-        for _, id in ipairs(Psalm.Tree.GetNodesInBranch(branch.id)) do
-            local r = relPos[id]
-            if r then
-                Psalm.Tree.Nodes[id].pos = {
-                    x = r.rx + bOff,
-                    y = r.ry,
-                }
-            end
-        end
-        local b = branchBounds[branch.id]
-        branch._bounds = {
-            minX    = b.minX + bOff,
-            maxX    = b.maxX + bOff,
-            centerX = (b.minX + b.maxX) * 0.5 + bOff,
-        }
-    end
-end
-
-function Psalm.Tree.RebuildLayout()
-    for id in pairs(Psalm.Tree.Trees) do
-        Psalm.Tree.RebuildTreeLayout(id)
-    end
-end
-
-----------------------------------------------------------------
--- NODES
-----------------------------------------------------------------
-
-local function TryLinkExclusive(aId, bId)
-    local a, b = Psalm.Tree.Nodes[aId], Psalm.Tree.Nodes[bId]
-    if not a or not b then return false end
-    a.mutually_exclusive = a.mutually_exclusive or {}
-    b.mutually_exclusive = b.mutually_exclusive or {}
-    if not table.HasValue(a.mutually_exclusive, bId) then
-        table.insert(a.mutually_exclusive, bId)
-    end
-    if not table.HasValue(b.mutually_exclusive, aId) then
-        table.insert(b.mutually_exclusive, aId)
-    end
+    Tree._treeCounter = Tree._treeCounter + 1
+    data.name = data.name or data.id
+    data.icon = data.icon or ""
+    data.color = data.color or Color(0, 150, 255)
+    data.order = data.order or Tree._treeCounter
+    data.branches = data.branches or {}
+    data.nodes = data.nodes or {}
+    Tree.Trees[data.id] = data
     return true
 end
 
---[[
-    Psalm.Tree.RegisterNode({
-        branch             = "medicine",   -- обязательно (ID бранча)
-        id                 = "medicine_root",  -- ГЛОБАЛЬНО уникальный
-        name               = "...",
-        description        = "...",
-        default            = false,        -- true = стартовая нода, cost=0, сразу изучена
-        icon               = "path.png",
-        cost               = 1,
-        prerequisites      = { "..." },    -- AND
-        prerequisites_any  = { "..." },    -- OR
-        mutually_exclusive = { "..." },
-        effects            = { "..." , { text = "...", color = Color(...) } },
-        canUnlock          = function(ply) end,
-        onUnlock           = function(ply) end,
-        hidden             = false,
-    })
-]]
-function Psalm.Tree.RegisterNode(data)
-    if type(data) ~= "table" or type(data.id) ~= "string" then
-        return false, "invalid node"
-    end
-    if Psalm.Tree.Nodes[data.id] then
-        return false, "node already registered: " .. data.id
-    end
+function Tree.GetTree(id) return Tree.Trees[id] end
+function Tree.GetTrees()
+    return sortedValues(Tree.Trees, function(a, b)
+        if (a.order or 0) == (b.order or 0) then return a.id < b.id end
+        return (a.order or 0) < (b.order or 0)
+    end)
+end
 
-    -- Разрешаем branch: должен быть ID бранча. Если передали ID трея — авто-бранч.
-    local branchId = data.branch or data.tree
-    if not branchId then return false, "branch not specified" end
+function Tree.RegisterBranch(data)
+    if type(data) ~= "table" or type(data.id) ~= "string" or data.id == "" then
+        return false, "invalid branch"
+    end
+    if Tree.Branches[data.id] then return false, "branch already registered: " .. data.id end
+    local tree = Tree.Trees[data.tree]
+    if not tree then return false, "unknown tree for branch: " .. tostring(data.tree) end
 
-    if not Psalm.Tree.Branches[branchId] then
-        local tree = Psalm.Tree.Trees[branchId]
-        if tree then
-            -- Если "branch" указывает на трей — создаём дефолтный бранч
-            local defBranchId = branchId .. "_default"
-            if not Psalm.Tree.Branches[defBranchId] then
-                Psalm.Tree.RegisterBranch({
-                    tree  = branchId,
-                    id    = defBranchId,
-                    name  = tree.name,
-                    color = tree.color,
-                    order = 1,
-                })
+    Tree._branchCounter = Tree._branchCounter + 1
+    data.tree = tree.id
+    data.name = data.name or data.id
+    data.color = data.color or tree.color or Color(150, 150, 150)
+    data.order = data.order or Tree._branchCounter
+    data.nodes = data.nodes or {}
+    Tree.Branches[data.id] = data
+    tree.branches[#tree.branches + 1] = data.id
+    return true
+end
+
+function Tree.GetBranch(id) return Tree.Branches[id] end
+function Tree.GetBranchesInTree(treeId)
+    local tree = Tree.Trees[treeId]
+    if not tree then return {} end
+    local out = {}
+    for _, id in ipairs(tree.branches or {}) do
+        if Tree.Branches[id] then out[#out + 1] = Tree.Branches[id] end
+    end
+    table.sort(out, function(a, b)
+        if (a.order or 0) == (b.order or 0) then return a.id < b.id end
+        return (a.order or 0) < (b.order or 0)
+    end)
+    return out
+end
+
+function Tree.GetNodesInBranch(branchId)
+    local branch = Tree.Branches[branchId]
+    if not branch then return {} end
+    local out = {}
+    for _, id in ipairs(branch.nodes or {}) do
+        if Tree.Nodes[id] then out[#out + 1] = id end
+    end
+    return out
+end
+
+local function rebuildTreeLayout(treeId)
+    local branches = Tree.GetBranchesInTree(treeId)
+    local tree = Tree.Trees[treeId]
+    if not tree then return end
+    local relPos, bounds = {}, {}
+
+    for _, branch in ipairs(branches) do
+        local ids = Tree.GetNodesInBranch(branch.id)
+        local depth, visiting = {}, {}
+        local function getDepth(id)
+            if depth[id] ~= nil then return depth[id] end
+            if visiting[id] then return 0 end
+            visiting[id] = true
+            local value = 0
+            local node = Tree.Nodes[id]
+            local parents = {}
+            for _, pre in ipairs(node.prerequisites) do parents[#parents + 1] = pre end
+            for _, pre in ipairs(node.prerequisites_any) do parents[#parents + 1] = pre end
+            for _, pre in ipairs(parents) do
+                local parent = Tree.Nodes[pre]
+                if parent and parent.branch == branch.id then
+                    value = math.max(value, getDepth(pre) + 1)
+                end
             end
-            branchId = defBranchId
-        else
-            return false, "unknown branch: " .. tostring(branchId)
+            visiting[id] = nil
+            depth[id] = value
+            return value
+        end
+
+        local layers, maxDepth = {}, 0
+        for _, id in ipairs(ids) do
+            local d = getDepth(id)
+            layers[d] = layers[d] or {}
+            layers[d][#layers[d] + 1] = id
+            maxDepth = math.max(maxDepth, d)
+        end
+        local xPos, registration = {}, {}
+        for index, id in ipairs(Tree.NodeOrder) do registration[id] = index end
+        local function barycenter(id)
+            local node, total, count = Tree.Nodes[id], 0, 0
+            for _, pre in ipairs(node.prerequisites) do
+                if xPos[pre] then total, count = total + xPos[pre], count + 1 end
+            end
+            for _, pre in ipairs(node.prerequisites_any) do
+                if xPos[pre] then total, count = total + xPos[pre], count + 1 end
+            end
+            return count > 0 and total / count or 0
+        end
+        for d = 0, maxDepth do
+            local layer = layers[d]
+            if layer then
+                table.sort(layer, function(a, b)
+                    local aa, bb = barycenter(a), barycenter(b)
+                    if math.abs(aa - bb) > 0.01 then return aa < bb end
+                    return (registration[a] or 0) < (registration[b] or 0)
+                end)
+                for index, id in ipairs(layer) do
+                    xPos[id] = (index - (#layer + 1) / 2) * NODE_X_SPACING
+                end
+            end
+        end
+        local minX, maxX = math.huge, -math.huge
+        for _, id in ipairs(ids) do
+            local x, y = xPos[id] or 0, (depth[id] or 0) * NODE_Y_SPACING
+            relPos[id] = {x = x, y = y}
+            minX, maxX = math.min(minX, x - NODE_W * 0.5), math.max(maxX, x + NODE_W * 0.5)
+        end
+        if minX == math.huge then minX, maxX = 0, 0 end
+        bounds[branch.id] = {minX = minX, maxX = maxX}
+    end
+
+    local cursor, offsets = 0, {}
+    for _, branch in ipairs(branches) do
+        local bound = bounds[branch.id]
+        offsets[branch.id] = cursor - bound.minX
+        cursor = cursor + bound.maxX - bound.minX + BRANCH_GAP
+    end
+    local center = -(cursor - BRANCH_GAP) * 0.5
+    for _, branch in ipairs(branches) do
+        local bound = bounds[branch.id]
+        local offset = (offsets[branch.id] or 0) + center
+        branch._bounds = {
+            minX = bound.minX + offset, maxX = bound.maxX + offset,
+            centerX = (bound.minX + bound.maxX) * 0.5 + offset,
+        }
+        for _, id in ipairs(Tree.GetNodesInBranch(branch.id)) do
+            local position = relPos[id]
+            if position then Tree.Nodes[id].pos = {x = position.x + offset, y = position.y} end
         end
     end
+end
 
-    local branch = Psalm.Tree.Branches[branchId]
+function Tree.RebuildTreeLayout(treeId) rebuildTreeLayout(treeId) end
+function Tree.RebuildLayout() for id in pairs(Tree.Trees) do rebuildTreeLayout(id) end end
 
-    data.branch             = branchId
-    data.tree               = branch.tree
-    data.name               = data.name or data.id
-    data.description        = data.description or ""
-    data.default            = data.default or false
-    data.pos                = data.pos or { x = 0, y = 0 } -- перезапишется лэйаутом
-    data.cost               = data.cost or 0
-    data.hidden             = data.hidden or false
-    data.prerequisites      = data.prerequisites or {}
-    data.prerequisites_any  = data.prerequisites_any or {}
-    data.mutually_exclusive = data.mutually_exclusive or {}
-    data.effects            = data.effects or {}
+local function linkExclusive(aId, bId)
+    local a, b = Tree.Nodes[aId], Tree.Nodes[bId]
+    if not a or not b then return false end
+    if not contains(a.mutually_exclusive, bId) then a.mutually_exclusive[#a.mutually_exclusive + 1] = bId end
+    if not contains(b.mutually_exclusive, aId) then b.mutually_exclusive[#b.mutually_exclusive + 1] = aId end
+    return true
+end
 
+function Tree.RegisterNode(data)
+    if type(data) ~= "table" or type(data.id) ~= "string" or data.id == "" then return false, "invalid node" end
+    if Tree.Nodes[data.id] then return false, "node already registered: " .. data.id end
+    local branchId = data.branch or data.tree
+    if not branchId then return false, "branch not specified" end
+    if not Tree.Branches[branchId] then
+        local tree = Tree.Trees[branchId]
+        if not tree then return false, "unknown branch: " .. tostring(branchId) end
+        branchId = branchId .. "_default"
+        if not Tree.Branches[branchId] then
+            local ok, err = Tree.RegisterBranch({id = branchId, tree = tree.id, name = tree.name, color = tree.color, order = 1})
+            if not ok then return false, err end
+        end
+    end
+    local branch = Tree.Branches[branchId]
+    data.branch, data.tree = branchId, branch.tree
+    data.name = data.name or data.id
+    data.description = data.description or ""
+    data.default = data.default == true
+    data.cost = tonumber(data.cost) or 0
+    data.hidden = data.hidden == true
+    data.pos = data.pos or {x = 0, y = 0}
+    data.prerequisites = copyList(data.prerequisites)
+    data.prerequisites_any = copyList(data.prerequisites_any)
+    data.mutually_exclusive = copyList(data.mutually_exclusive)
+    data.effects = data.effects or {}
     if data.default then
-        -- Проверка: только один default на бранч
-        for _, id in ipairs(Psalm.Tree.NodeOrder) do
-            local n = Psalm.Tree.Nodes[id]
-            if n.branch == branchId and n.default then
-                return false, "branch already has default: " .. id
-            end
+        for _, id in ipairs(branch.nodes) do
+            if Tree.Nodes[id] and Tree.Nodes[id].default then return false, "branch already has default: " .. id end
         end
         data.cost = 0
     end
 
-    Psalm.Tree.Nodes[data.id] = data
-    table.insert(Psalm.Tree.NodeOrder, data.id)
+    Tree.Nodes[data.id] = data
+    Tree.NodeOrder[#Tree.NodeOrder + 1] = data.id
+    branch.nodes[#branch.nodes + 1] = data.id
+    branch.tree = branch.tree
+    local tree = Tree.Trees[branch.tree]
+    tree.nodes[#tree.nodes + 1] = data.id
 
-    -- Взаимоисключения
-    for i = #Psalm.Tree.PendingLinks, 1, -1 do
-        local pair = Psalm.Tree.PendingLinks[i]
+    for index = #Tree.PendingLinks, 1, -1 do
+        local pair = Tree.PendingLinks[index]
         if pair[1] == data.id or pair[2] == data.id then
-            if TryLinkExclusive(pair[1], pair[2]) then
-                table.remove(Psalm.Tree.PendingLinks, i)
-            end
+            if linkExclusive(pair[1], pair[2]) then table.remove(Tree.PendingLinks, index) end
         end
     end
-    for _, exId in ipairs(data.mutually_exclusive) do
-        if Psalm.Tree.Nodes[exId] then
-            TryLinkExclusive(data.id, exId)
-        else
-            table.insert(Psalm.Tree.PendingLinks, { data.id, exId })
-        end
+    for _, other in ipairs(data.mutually_exclusive) do
+        if Tree.Nodes[other] then linkExclusive(data.id, other)
+        else Tree.PendingLinks[#Tree.PendingLinks + 1] = {data.id, other} end
     end
-
-    -- Пересчитать лэйаут трея
-    Psalm.Tree.RebuildTreeLayout(data.tree)
-
+    rebuildTreeLayout(data.tree)
     if SERVER then hook.Run("Psalm.Tree.OnNodeRegistered", data) end
     return true
 end
 
-function Psalm.Tree.GetNode(id) return Psalm.Tree.Nodes[id] end
-function Psalm.Tree.GetNodes()  return Psalm.Tree.NodeOrder end
+function Tree.GetNode(id) return Tree.Nodes[id] end
+function Tree.GetNodes() return Tree.NodeOrder end
 
-----------------------------------------------------------------
--- STATE API
-----------------------------------------------------------------
-
-function Psalm.Tree.GetUnlocked(ply)
+function Tree.GetUnlocked(ply)
     if SERVER then
         if not IsValid(ply) then return {} end
-        return ply.PsTreeUnlocked or {}
-    else
-        if not IsValid(ply) or ply == LocalPlayer() then
-            return Psalm.Tree.ClientUnlocked or {}
-        end
-        return {}
+        ply.PsTreeUnlocked = ply.PsTreeUnlocked or {}
+        return ply.PsTreeUnlocked
     end
+    return Tree.ClientUnlocked or {}
 end
 
-function Psalm.Tree.IsUnlocked(ply, id)
-    local node = Psalm.Tree.Nodes[id]
+function Tree.IsUnlocked(ply, id)
+    local node = Tree.Nodes[id]
     if node and node.default then return true end
-    return Psalm.Tree.GetUnlocked(ply)[id] == true
+    return Tree.GetUnlocked(ply)[id] == true
 end
 
-function Psalm.Tree.HasPrereqs(ply, id)
-    local node = Psalm.Tree.Nodes[id]
+function Tree.HasPrereqs(ply, id)
+    local node = Tree.Nodes[id]
     if not node then return false end
     if node.default then return true end
-
     for _, pre in ipairs(node.prerequisites) do
-        if not Psalm.Tree.IsUnlocked(ply, pre) then return false end
+        if not Tree.IsUnlocked(ply, pre) then return false end
     end
     if #node.prerequisites_any > 0 then
-        local ok = false
         for _, pre in ipairs(node.prerequisites_any) do
-            if Psalm.Tree.IsUnlocked(ply, pre) then ok = true; break end
+            if Tree.IsUnlocked(ply, pre) then return true end
         end
-        if not ok then return false end
+        return false
     end
     return true
 end
 
-function Psalm.Tree.GetMissingPrereqs(ply, id)
-    local node = Psalm.Tree.Nodes[id]
+function Tree.GetMissingPrereqs(ply, id)
+    local node = Tree.Nodes[id]
     if not node then return {} end
     local missing = {}
     for _, pre in ipairs(node.prerequisites) do
-        if not Psalm.Tree.IsUnlocked(ply, pre) then
-            table.insert(missing, pre)
+        if not Tree.IsUnlocked(ply, pre) then missing[#missing + 1] = pre end
+    end
+    if #node.prerequisites_any > 0 then
+        local satisfied = false
+        for _, pre in ipairs(node.prerequisites_any) do
+            if Tree.IsUnlocked(ply, pre) then satisfied = true break end
+        end
+        if not satisfied then
+            for _, pre in ipairs(node.prerequisites_any) do missing[#missing + 1] = pre end
         end
     end
     return missing
 end
 
-function Psalm.Tree.IsBlocked(ply, id)
-    local node = Psalm.Tree.Nodes[id]
+function Tree.IsBlocked(ply, id)
+    local node = Tree.Nodes[id]
     if not node or node.default then return false end
     for _, other in ipairs(node.mutually_exclusive) do
-        if Psalm.Tree.IsUnlocked(ply, other) then return true end
+        if Tree.IsUnlocked(ply, other) then return true end
     end
     return false
 end
 
-function Psalm.Tree.GetBlockingNode(ply, id)
-    local node = Psalm.Tree.Nodes[id]
+function Tree.GetBlockingNode(ply, id)
+    local node = Tree.Nodes[id]
     if not node then return nil end
     for _, other in ipairs(node.mutually_exclusive) do
-        if Psalm.Tree.IsUnlocked(ply, other) then return other end
+        if Tree.IsUnlocked(ply, other) then return other end
     end
-    return nil
 end
 
-function Psalm.Tree.GetState(ply, id)
-    if not Psalm.Tree.Nodes[id]        then return Psalm.Tree.STATE_LOCKED end
-    if Psalm.Tree.IsUnlocked(ply, id)  then return Psalm.Tree.STATE_UNLOCKED end
-    if Psalm.Tree.IsBlocked(ply, id)   then return Psalm.Tree.STATE_BLOCKED end
-    if Psalm.Tree.HasPrereqs(ply, id)  then return Psalm.Tree.STATE_AVAILABLE end
-    return Psalm.Tree.STATE_LOCKED
+function Tree.GetState(ply, id)
+    if not Tree.Nodes[id] then return Tree.STATE_LOCKED end
+    if Tree.IsUnlocked(ply, id) then return Tree.STATE_UNLOCKED end
+    if Tree.IsBlocked(ply, id) then return Tree.STATE_BLOCKED end
+    if Tree.HasPrereqs(ply, id) then return Tree.STATE_AVAILABLE end
+    return Tree.STATE_LOCKED
 end
 
-function Psalm.Tree.IsVisible(ply, id)
-    local node = Psalm.Tree.Nodes[id]
+function Tree.IsVisible(ply, id)
+    local node = Tree.Nodes[id]
     if not node then return false end
     if not node.hidden then return true end
-    local state = Psalm.Tree.GetState(ply, id)
-    if state ~= Psalm.Tree.STATE_LOCKED then return true end
+    if Tree.GetState(ply, id) ~= Tree.STATE_LOCKED then return true end
     for _, pre in ipairs(node.prerequisites) do
-        if Psalm.Tree.IsUnlocked(ply, pre) then return true end
+        if Tree.IsUnlocked(ply, pre) then return true end
     end
     return false
 end
 
-function Psalm.Tree.Validate()
+function Tree.Snapshot(ply)
+    return {version = Tree._snapshotVersion, unlocked = copyState(Tree.GetUnlocked(ply))}
+end
+
+function Tree.Validate()
     local errors = {}
-    for id, node in pairs(Psalm.Tree.Nodes) do
-        if not Psalm.Tree.Branches[node.branch] then
-            table.insert(errors, ("'%s' -> unknown branch '%s'"):format(id, node.branch))
-        end
+    for id, node in pairs(Tree.Nodes) do
+        if not Tree.Branches[node.branch] then errors[#errors + 1] = ("'%s' -> unknown branch '%s'"):format(id, node.branch) end
         for _, pre in ipairs(node.prerequisites) do
-            if not Psalm.Tree.Nodes[pre] then
-                table.insert(errors, ("'%s' -> missing prerequisite '%s'"):format(id, pre))
-            end
+            if not Tree.Nodes[pre] then errors[#errors + 1] = ("'%s' -> missing prerequisite '%s'"):format(id, pre) end
+            if pre == id then errors[#errors + 1] = ("'%s' -> prerequisite cycle"):format(id) end
         end
         for _, pre in ipairs(node.prerequisites_any) do
-            if not Psalm.Tree.Nodes[pre] then
-                table.insert(errors, ("'%s' -> missing OR-prerequisite '%s'"):format(id, pre))
-            end
+            if not Tree.Nodes[pre] then errors[#errors + 1] = ("'%s' -> missing OR-prerequisite '%s'"):format(id, pre) end
+            if pre == id then errors[#errors + 1] = ("'%s' -> OR prerequisite cycle"):format(id) end
         end
         for _, ex in ipairs(node.mutually_exclusive) do
-            if not Psalm.Tree.Nodes[ex] then
-                table.insert(errors, ("'%s' -> missing exclusive node '%s'"):format(id, ex))
-            end
+            if not Tree.Nodes[ex] then errors[#errors + 1] = ("'%s' -> missing exclusive node '%s'"):format(id, ex) end
         end
     end
-    -- Предупреждение: бранч без default ноды
-    for _, b in pairs(Psalm.Tree.Branches) do
+    for _, branch in pairs(Tree.Branches) do
         local hasDefault = false
-        for _, id in ipairs(Psalm.Tree.NodeOrder) do
-            local n = Psalm.Tree.Nodes[id]
-            if n.branch == b.id and n.default then hasDefault = true; break end
+        for _, id in ipairs(branch.nodes) do
+            if Tree.Nodes[id] and Tree.Nodes[id].default then hasDefault = true break end
         end
-        if not hasDefault then
-            table.insert(errors, ("branch '%s' has no default node (inaccessible at start)"):format(b.id))
-        end
+        if not hasDefault then errors[#errors + 1] = ("branch '%s' has no default node (inaccessible at start)"):format(branch.id) end
     end
     return errors
+end
+
+function Tree.TouchState()
+    Tree._snapshotVersion = Tree._snapshotVersion + 1
+    return Tree._snapshotVersion
+end
+
+function Tree.SetStoredState(ply, state)
+    if not IsValid(ply) then return false end
+    ply.PsTreeUnlocked = copyState(state)
+    return true
 end

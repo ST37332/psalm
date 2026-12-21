@@ -1,8 +1,26 @@
 Psalm.Tree = Psalm.Tree or {}
 
+local function applySnapshot(snapshot)
+    if type(snapshot) ~= "table" then return end
+    local unlocked = snapshot.unlocked or snapshot
+    if type(unlocked) ~= "table" then unlocked = {} end
+    Psalm.Tree.ClientSnapshot = {
+        version = tonumber(snapshot.version) or 0,
+        unlocked = unlocked,
+    }
+    Psalm.Tree.ClientUnlocked = unlocked
+    hook.Run("Psalm.Tree.OnClientSync", Psalm.Tree.ClientSnapshot)
+end
+
+if Psalm.Net and Psalm.Net.Hook then
+    Psalm.Net:Hook("tree.snapshot", function(snapshot)
+        applySnapshot(snapshot)
+    end)
+end
+
+-- Legacy protocol remains readable for older servers and standalone tests.
 net.Receive("Psalm.Tree.Sync", function()
-    Psalm.Tree.ClientUnlocked = net.ReadTable() or {}
-    hook.Run("Psalm.Tree.OnClientSync")
+    applySnapshot({version = 0, unlocked = net.ReadTable() or {}})
 end)
 
 local FONT_NODE = (Psalm.Fonts and Psalm.Fonts.DIN_Pro_22)      or "DermaDefault"
@@ -223,9 +241,13 @@ function CANVAS:TryUnlock(node)
     if self.pending[node.id] then return end
     if Psalm.Tree.GetState(LocalPlayer(), node.id) ~= Psalm.Tree.STATE_AVAILABLE then return end
     self.pending[node.id] = true
-    net.Start("Psalm.Tree.RequestUnlock")
-    net.WriteString(node.id)
-    net.SendToServer()
+    if Psalm.Net and Psalm.Net.Start then
+        Psalm.Net:Start("tree.unlock", node.id)
+    else
+        net.Start("Psalm.Tree.RequestUnlock")
+        net.WriteString(node.id)
+        net.SendToServer()
+    end
     timer.Simple(3, function()
         if IsValid(self) then self.pending[node.id] = nil end
     end)

@@ -1,107 +1,142 @@
 util.AddNetworkString("Psalm.Tree.Sync")
 util.AddNetworkString("Psalm.Tree.RequestUnlock")
 
-local function SyncPlayer(ply)
+local Tree = Psalm.Tree
+local NET_SYNC = "tree.snapshot"
+local NET_UNLOCK = "tree.unlock"
+
+local function sendSnapshot(ply)
     if not IsValid(ply) then return end
+    local snapshot = Tree.Snapshot(ply)
+    if Psalm.Net and Psalm.Net.Start then
+        Psalm.Net:Start(ply, NET_SYNC, snapshot)
+        return
+    end
     net.Start("Psalm.Tree.Sync")
-    net.WriteTable(ply.PsTreeUnlocked or {})
+    net.WriteTable(snapshot.unlocked)
     net.Send(ply)
 end
 
-function Psalm.Tree.Sync(ply) SyncPlayer(ply) end
+local function syncPlayer(ply)
+    sendSnapshot(ply)
+end
 
-hook.Add("PlayerInitialSpawn", "Psalm.Tree.Init", function(ply)
+function Tree.Sync(ply) syncPlayer(ply) end
+
+local function ensureState(ply)
     ply.PsTreeUnlocked = ply.PsTreeUnlocked or {}
-    timer.Simple(1, function()
-        if IsValid(ply) then SyncPlayer(ply) end
-    end)
-end)
+    return ply.PsTreeUnlocked
+end
 
-hook.Add("PlayerLoadout", "Psalm.Tree.Resync", function(ply)
-    if IsValid(ply) then SyncPlayer(ply) end
-end)
+local function cascadeLock(ply, id)
+    local state = ensureState(ply)
+    if not state[id] then return false end
+    state[id] = nil
 
--- Каскадная блокировка: снимает узел и все, что потеряли требования
-local function CascadeLock(ply, id)
-    if not ply.PsTreeUnlocked or not ply.PsTreeUnlocked[id] then return end
-    ply.PsTreeUnlocked[id] = nil
-
-    -- A pass can invalidate nodes visited earlier, so repeat until stable.
-    -- Queueing each removed node used to rescan the entire tree once per
-    -- removal, even when one pass had already removed the whole subtree.
     local changed
     repeat
         changed = false
-        for _, nodeId in ipairs(Psalm.Tree.NodeOrder) do
-            if ply.PsTreeUnlocked[nodeId] and not Psalm.Tree.HasPrereqs(ply, nodeId) then
-                ply.PsTreeUnlocked[nodeId] = nil
+        for _, nodeId in ipairs(Tree.NodeOrder) do
+            if state[nodeId] and not Tree.HasPrereqs(ply, nodeId) then
+                state[nodeId] = nil
                 changed = true
             end
         end
     until not changed
-end
-
-local function TryUnlock(ply, id)
-    if not IsValid(ply) then return false, "invalid_player" end
-
-    local node = Psalm.Tree.Nodes[id]
-    if not node then                       return false, "no_node" end
-    if Psalm.Tree.IsUnlocked(ply, id) then return false, "already_unlocked" end
-    if Psalm.Tree.IsBlocked(ply, id)  then return false, "blocked" end
-    if not Psalm.Tree.HasPrereqs(ply, id) then return false, "missing_prereqs" end
-
-    if node.canUnlock then
-        local ok, res = pcall(node.canUnlock, ply)
-        if not ok then
-            ErrorNoHalt("[Psalm.Tree] canUnlock error '" .. id .. "': " .. tostring(res) .. "\n")
-            return false, "error"
-        end
-        if not res then return false, "conditions_not_met" end
-    end
-
-    ply.PsTreeUnlocked = ply.PsTreeUnlocked or {}
-    ply.PsTreeUnlocked[id] = true
-
-    if node.onUnlock then
-        local ok, err = pcall(node.onUnlock, ply)
-        if not ok then
-            ErrorNoHalt("[Psalm.Tree] onUnlock error '" .. id .. "': " .. tostring(err) .. "\n")
-        end
-    end
-
-    SyncPlayer(ply)
-    hook.Run("Psalm.Tree.OnUnlocked", ply, id)
     return true
 end
 
-function Psalm.Tree.Unlock(ply, id) return TryUnlock(ply, id) end
+local function result(ok, code, id, extra)
+    local value = {ok = ok, code = code, id = id}
+    for key, item in pairs(extra or {}) do value[key] = item end
+    return value
+end
 
-function Psalm.Tree.Lock(ply, id)
+local function tryUnlock(ply, id)
+    if not IsValid(ply) then return result(false, "invalid_player", id) end
+    if type(id) ~= "string" or #id > 64 then return result(false, "invalid_id", id) end
+    local node = Tree.Nodes[id]
+    if not node then return result(false, "no_node", id) end
+    if Tree.IsUnlocked(ply, id) then return result(false, "already_unlocked", id) end
+    if Tree.IsBlocked(ply, id) then
+        return result(false, "blocked", id, {blocking = Tree.GetBlockingNode(ply, id)})
+    end
+    if not Tree.HasPrereqs(ply, id) then
+        return result(false, "missing_prereqs", id, {missing = Tree.GetMissingPrereqs(ply, id)})
+    end
+
+    if node.canUnlock then
+        local ok, allowed = pcall(node.canUnlock, ply)
+        if not ok then
+            ErrorNoHalt("[Psalm.Tree] canUnlock error '" .. id .. "': " .. tostring(allowed) .. "\n")
+            return result(false, "error", id)
+        end
+        if not allowed then return result(false, "conditions_not_met", id) end
+    end
+
+    ensureState(ply)[id] = true
+    Tree.TouchState()
+    if node.onUnlock then
+        local ok, err = pcall(node.onUnlock, ply)
+        if not ok then ErrorNoHalt("[Psalm.Tree] onUnlock error '" .. id .. "': " .. tostring(err) .. "\n") end
+    end
+    syncPlayer(ply)
+    hook.Run("Psalm.Tree.OnUnlocked", ply, id)
+    return result(true, "unlocked", id)
+end
+
+function Tree.Unlock(ply, id)
+    local outcome = tryUnlock(ply, id)
+    if outcome.ok then return true, nil, outcome end
+    return false, outcome.code, outcome
+end
+
+function Tree.Lock(ply, id)
     if not IsValid(ply) or not ply.PsTreeUnlocked then return false end
     if not ply.PsTreeUnlocked[id] then return false end
-    CascadeLock(ply, id)
-    SyncPlayer(ply)
+    cascadeLock(ply, id)
+    Tree.TouchState()
+    syncPlayer(ply)
     hook.Run("Psalm.Tree.OnLocked", ply, id)
     return true
 end
 
-function Psalm.Tree.ResetAll(ply)
-    if not IsValid(ply) then return end
+function Tree.ResetAll(ply)
+    if not IsValid(ply) then return false end
     ply.PsTreeUnlocked = {}
-    SyncPlayer(ply)
+    Tree.TouchState()
+    syncPlayer(ply)
     hook.Run("Psalm.Tree.OnReset", ply)
+    return true
 end
 
-local unlockRequests = setmetatable({}, { __mode = "k" })
+local function initPlayer(ply)
+    ensureState(ply)
+    timer.Simple(1, function()
+        if IsValid(ply) then syncPlayer(ply) end
+    end)
+end
+
+hook.Add("PlayerInitialSpawn", "Psalm.Tree.Init", initPlayer)
+hook.Add("PlayerLoadout", "Psalm.Tree.Resync", function(ply)
+    if IsValid(ply) then syncPlayer(ply) end
+end)
+
+local requestCooldown = setmetatable({}, {__mode = "k"})
+if Psalm.Net and Psalm.Net.Hook then
+    Psalm.Net:Hook(NET_UNLOCK, function(ply, id)
+        if not IsValid(ply) then return end
+        local now = CurTime()
+        if (requestCooldown[ply] or 0) > now then return end
+        requestCooldown[ply] = now + 0.25
+        tryUnlock(ply, id)
+    end)
+end
 
 net.Receive("Psalm.Tree.RequestUnlock", function(_, ply)
     if not IsValid(ply) then return end
-
     local now = CurTime()
-    if (unlockRequests[ply] or 0) > now then return end
-    unlockRequests[ply] = now + 0.25
-
-    local id = net.ReadString()
-    if #id > 64 then return end
-    TryUnlock(ply, id)
+    if (requestCooldown[ply] or 0) > now then return end
+    requestCooldown[ply] = now + 0.25
+    tryUnlock(ply, net.ReadString())
 end)
