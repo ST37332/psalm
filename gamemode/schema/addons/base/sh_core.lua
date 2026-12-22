@@ -1,14 +1,9 @@
 local ADDON = ADDON
 
-ADDON.Name        = "Base Module"
-ADDON.Author      = "Psalm Team"
-ADDON.Description = "Core gameplay primitives"
-ADDON.Version     = "1.0.0"
+ADDON.Name = "City 17 Core"
+ADDON.Author = "Psalm Team"
+ADDON.Description = "Minimal HL2RP test gameplay definitions"
+ADDON.Version = "0.2A"
 
--- Pull in files that live outside the conventional subfolders
 ADDON:Include("extra/sv_custom.lua")
--- Equivalent to:
--- Psalm.Loader:Include("schema/addons/base/extra/sv_custom.lua")
-
--- If you need not standart auto loading, just use that
--- ADDON.LoadOrder = { "config", "libraries", "gui" }
+ADDON:Include("gui/cl_spawnmenu.lua", "client")

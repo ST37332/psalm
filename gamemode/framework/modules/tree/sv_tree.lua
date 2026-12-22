@@ -37,6 +37,25 @@ local function savePoints(ply)
     if ply.SetData then ply:SetData("treePoints", ensurePoints(ply), true) end
 end
 
+local function saveUnlocked(ply)
+    if ply.SetData then ply:SetData("treeUnlocked", ply.PsTreeUnlocked or {}, true) end
+end
+
+local function restoreNodeEffects(ply)
+    local restored = {}
+    for id in pairs(ensureState(ply)) do restored[id] = true end
+    for id, node in pairs(Tree.Nodes) do
+        if node.default then restored[id] = true end
+    end
+    for id in pairs(restored) do
+        local node = Tree.Nodes[id]
+        if node and node.OnRestore then
+            local ok, err = pcall(node.OnRestore, ply)
+            if not ok then ErrorNoHalt("[Psalm.Tree] OnRestore error '" .. id .. "': " .. tostring(err) .. "\n") end
+        end
+    end
+end
+
 function Tree.GetPoints(ply, pointType)
     if not IsValid(ply) or not pointType then return 0 end
     return tonumber(ensurePoints(ply)[pointType]) or 0
@@ -125,6 +144,7 @@ local function tryUnlock(ply, id)
     end
 
     ensureState(ply)[id] = true
+    saveUnlocked(ply)
     Tree.TouchState()
     if node.OnReceipt then
         local ok, err = pcall(node.OnReceipt, ply)
@@ -145,6 +165,7 @@ function Tree.Lock(ply, id)
     if not IsValid(ply) or not ply.PsTreeUnlocked then return false end
     if not ply.PsTreeUnlocked[id] then return false end
     cascadeLock(ply, id)
+    saveUnlocked(ply)
     Tree.TouchState()
     syncPlayer(ply)
     hook.Run("Psalm.Tree.OnLocked", ply, id)
@@ -154,6 +175,7 @@ end
 function Tree.ResetAll(ply)
     if not IsValid(ply) then return false end
     ply.PsTreeUnlocked = {}
+    saveUnlocked(ply)
     Tree.TouchState()
     syncPlayer(ply)
     hook.Run("Psalm.Tree.OnReset", ply)
@@ -166,6 +188,8 @@ local function initPlayer(ply)
         if not IsValid(ply) then return end
         local stored = ply.GetData and ply:GetData("treePoints", nil)
         if type(stored) == "table" then ply.PsTreePoints = stored end
+        local storedUnlocked = ply.GetData and ply:GetData("treeUnlocked", nil)
+        if type(storedUnlocked) == "table" then ply.PsTreeUnlocked = storedUnlocked end
         local points = ensurePoints(ply)
         local changed = false
         for _, tree in ipairs(Tree.GetTrees()) do
@@ -175,6 +199,7 @@ local function initPlayer(ply)
             end
         end
         if changed or type(stored) ~= "table" then savePoints(ply) end
+        restoreNodeEffects(ply)
         syncPlayer(ply)
     end)
 end

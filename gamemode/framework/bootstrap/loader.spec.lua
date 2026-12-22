@@ -250,21 +250,20 @@ test('real entrypoints + source manifest audit on SERVER and distributed CLIENT'
             if not sources[path] then put(fs, path, 'return true') end
         end
     end
-    local names = { 'admin', 'animation', 'chat', 'option', 'player', 'sync', 'tree' }
+    local names = { 'admin', 'animation', 'chat', 'medicine', 'option', 'player', 'sync', 'tree' }
     for _, name in ipairs(names) do
         local path = 'framework/modules/' .. name .. '/module.lua'
         real(path)
         local meta = assert(loadstring(read('gamemode/' .. path)))()
         for _, entry in ipairs(meta.files) do
-            local file = 'framework/modules/' .. name .. '/' .. entry
+            local relative = type(entry) == 'table' and entry.path or entry
+            local file = 'framework/modules/' .. name .. '/' .. relative
             read('gamemode/' .. file); covered[file] = true; put(fs, file, 'return true')
         end
     end
-    for _, path in ipairs({ 'schema/config/tree/sh_skills.lua', 'schema/addons/base/sh_core.lua',
-        'schema/addons/base/extra/sv_custom.lua', 'schema/addons/base/gui/cl_hud.lua',
-        'schema/addons/squad/sh_core.lua', 'schema/addons/squad/libraries/sh_squad.lua',
-        'schema/addons/squad/libraries/sv_squad.lua', 'schema/addons/squad/libraries/cl_squad.lua',
-        'schema/addons/squad/gui/cl_hud.lua' }) do
+    for _, path in ipairs({ 'schema/config/tree/sh_skills.lua', 'schema/config/sh_items.lua',
+        'schema/addons/base/sh_core.lua', 'schema/addons/base/extra/sv_custom.lua',
+        'schema/addons/base/gui/cl_hud.lua', 'schema/addons/base/gui/cl_spawnmenu.lua' }) do
         read('gamemode/' .. path); covered[path] = true; put(fs, path, 'return true')
     end
     -- Exercise the actual custom relative include from the schema entrypoint.
@@ -316,7 +315,7 @@ test('real entrypoints + source manifest audit on SERVER and distributed CLIENT'
     local c = environment(false, clientFS)
     c.include('cl_init.lua')
     assert(c.Psalm.Booted and c.boxReady and c.treeReady)
-    assert(#c.Psalm.Modules:GetOrdered() == 7)
+    assert(#c.Psalm.Modules:GetOrdered() == 8)
     -- Optional exhaustive real-file coverage, with no dependency required for
     -- the standalone VFS suite (LuaFileSystem merely enables inventory audit).
     local ok, lfs = pcall(require, 'lfs')

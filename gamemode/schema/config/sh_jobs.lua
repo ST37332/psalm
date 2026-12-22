@@ -1,1 +1,1 @@
--- Job definitions are grouped by faction in config/factions/sh_*.lua.
+-- Jobs are registered in config/factions/sh_*.lua.

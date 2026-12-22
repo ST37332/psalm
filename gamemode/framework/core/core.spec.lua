@@ -54,6 +54,7 @@ local function noop() end
 local function environment(server)
     local env = setmetatable({SERVER = server, CLIENT = not server}, {__index = _G})
     env.IsValid = function(value) return type(value) == "table" and value.valid == true end
+    env.math.Clamp = function(value, min, max) return math.max(min, math.min(max, value)) end
     env.isfunction = function(value) return type(value) == "function" end
     env.istable = function(value) return type(value) == "table" end
     env.isstring = function(value) return type(value) == "string" end
@@ -269,6 +270,7 @@ end)
 test("tree cascade converges for forward and reverse dependencies and OR prerequisites", function()
     local env = environment(true)
     env.Color = noop
+    env.math.Clamp = function(value, min, max) return math.max(min, math.min(max, value)) end
     loadSource("gamemode/framework/modules/tree/sh_tree.lua", env)
     loadSource("gamemode/framework/modules/tree/sv_tree.lua", env)
     local tree = env.Psalm.Tree

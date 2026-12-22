@@ -1,5 +1,4 @@
--- Psalm schema data.
--- The SCHEMA object itself is created by the framework.
-
-SCHEMA.Name = SCHEMA.Name or 'Psalm'
-SCHEMA.Version = SCHEMA.Version or '1.0.0'
+-- HL2RP test schema: a small City 17 roleplay sandbox.
+SCHEMA.Name = "City 17: Aftermath"
+SCHEMA.Version = "0.2A"
+SCHEMA.Author = "Psalm Team"

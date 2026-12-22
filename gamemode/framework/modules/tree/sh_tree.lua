@@ -274,6 +274,7 @@ function Tree.RegisterNode(data)
     if data.cost < 0 then return false, "node cost cannot be negative: " .. data.id end
     data.OnReceipt = data.OnReceipt or data.onUnlock
     data.onUnlock = data.OnReceipt
+    data.OnRestore = data.OnRestore or data.onRestore
     data.hidden = data.hidden == true
     data.pos = data.pos or {x = 0, y = 0}
     data.prerequisites = copyList(data.prerequisites)

@@ -1,34 +1,25 @@
--- Combine faction hierarchy: faction -> categories -> professions.
-
-FACTION_COMBINE = Psalm.Jobs:RegisterFaction('Combine', {
-    color = Color(35, 214, 248),
-    whitelist = false,
-    isGovernment = true
+-- Civil Protection faction for the HL2RP test scenario.
+FACTION_COMBINE = Psalm.Jobs:RegisterFaction("Гражданская Оборона", {
+    color = Color(45, 115, 145),
+    whitelist = true,
+    isGovernment = true,
 })
 
-CATEGORY_SOLDIERS = Psalm.Jobs:RegisterCategory('Soldiers', {
+CATEGORY_CP = Psalm.Jobs:RegisterCategory("Гражданская Оборона", {
     faction = FACTION_COMBINE,
-    color = Color(137, 60, 60),
-    sortOrder = 1
+    color = Color(65, 135, 165),
+    sortOrder = 1,
 })
 
-CATEGORY_MEDICS = Psalm.Jobs:RegisterCategory('Medics', {
-    faction = FACTION_COMBINE,
-    color = Color(145, 97, 96)
+TEAM_CP_RECRUIT = Psalm.Jobs:Register("Новобранец ГО", {
+    category = CATEGORY_CP,
+    salary = 25,
+    default = true,
+    model = "models/police.mdl",
 })
 
-TEAM_RCT = Psalm.Jobs:Register('Recruit', {
-    category = CATEGORY_SOLDIERS,
-    salary = 45,
-    default = true
-})
-
-TEAM_CPL = Psalm.Jobs:Register('Corporal', {
-    category = CATEGORY_SOLDIERS,
-    salary = 60
-})
-
-TEAM_MEDIC = Psalm.Jobs:Register('Field Medic', {
-    category = CATEGORY_MEDICS,
-    salary = 55
+TEAM_CP_OFFICER = Psalm.Jobs:Register("Офицер ГО", {
+    category = CATEGORY_CP,
+    salary = 35,
+    model = "models/police.mdl",
 })
