@@ -1,9 +1,0 @@
-.git-backup/
-.git.bak/
-.git_old/
-.git-*/
-*.git.bak
-*.git.backup
-fsck-output.txt
-docs/
-schema.buf.key

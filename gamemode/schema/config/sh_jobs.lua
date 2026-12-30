@@ -1,1 +1,0 @@
--- Jobs are registered in config/factions/sh_*.lua.

@@ -1,25 +1,23 @@
-GM.Name = 'Psalm'
-GM.ThemeColor = Color( 180, 180, 180 )
-
-if SERVER then AddCSLuaFile('framework/bootstrap/sh_boot.lua') end
-include('framework/bootstrap/sh_boot.lua')
+GM.Name = 'Psalm Framework'
+GM.ThemeColor = Color( 50, 241, 255)
 
 function GM:PlayerSpawn(ply) end
 
 function GM:PlayerLoadout(ply) end
 
+/*
 function GM:GetFallDamage(ply, speed) 
-	if ply:IsSuperAdmin() then
+	if ply:IsObserver() then
 		return 0
 	end
 end
+*/
 
 function GM:Initialize()
-	Psalm.Print:Banner('             Welcome!             ', Color(80, 255 , 80))
+	MsgC(Color(0, 195, 255), 'The framework has been successfully initialized!')
 end
 
 
 function GM:OnReloaded()
-	Psalm.Print:Banner('             Warning!             ', Color(255, 80 , 80))
-	Psalm.Print:Banner('    Psalm has been reloaded!      ', Color(255, 80 , 80))
+	ErrorNoHaltWithStack('The framework has been reloaded! Please enable -disableluarefresh or use "lua_refresh_file <path>". Use Lua Refresh at your own risk.')
 end
